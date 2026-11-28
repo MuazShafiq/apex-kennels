@@ -459,3 +459,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - With Worker version `016e4346-6d56-41b8-aaf6-4288c3d41c7f` serving 100%, booking closed and other activation bindings absent, applied reviewed 009 and 010 separately on `br-dry-lab-azyb3ewl` / `ep-bold-mud-azjqt3cx` over direct certificate-verified psql. Reviewed Git blobs remain `13b9110bad2f0ec9cf9b3bdb7fa0440b0ccfe290` and `7efbc8ba106e47c484767c167ec48f279a2e87c0`. No 011 or deployment.
 - Both commits succeeded. Fresh 009 readback passed. The first 010 assertion counted PostgreSQL's explicit NOT NULL entries among the other constraints. A new read-only check verified all 17 entries, the validated key and transition checks, enabled append-only trigger, private RLS, and runtime select/insert. The migration was not replayed. Post-application closed production smoke passed.
 - cdx-18 remains release owner. Next is the authorized post-migration run sheet and booking detail check. Signed-in unallowlisted denial, queue coverage, Form recovery, physical devices/networks, and the bounded Pages canary follow. Finance and WhatsApp remain closed.
+
+### 2026-11-29 | cdx-18 | Post-migration authorized staff check
+
+- The authorized operator confirmed the live run sheet and one existing booking detail loaded on the serving Worker after migrations 009/010. No customer fields were shared. Next is the signed-in unallowlisted denial check. cdx-18 retains release ownership.

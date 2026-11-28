@@ -35,3 +35,5 @@ dist/
 .apex-form-backups/
 .clasp.json
 .clasprc.json
+.apex-owner-email-target.json
+.apex-owner-email-secret.txt

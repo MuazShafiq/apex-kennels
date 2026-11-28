@@ -1,5 +1,11 @@
 # Remaining release acceptance
 
+## Production booking schema applied (2026-11-29 PKT)
+
+cdx-18 applied the founder-authorized 009 and 010 migrations on the production Neon branch after confirming the exact reviewed files and the closed serving release. Independent catalog reads verified validated migration 008, nullable JSONB care details with a validated object check, and private append-only stay history with the required runtime access. Worker and Pages booking stayed closed. The final design, Business Settings and Studio are on a separate branch.
+
+Authorized staff sign-in and run sheet loaded. The next check is the authenticated run sheet and one existing booking detail after the migration. The separate signed-in unallowlisted denial, queue coverage, Form execution/recovery, physical device/network tests and timed Pages canary remain open. Use the serving release under the existing conditional booking authorization. Invoice issuance and messaging maintain their separate requirements.
+
 ## Founder launch decision (2026-11-23 PKT)
 
 The [latest founder authorization in #84](https://github.com/MuazShafiq/apex-kennels/issues/84) authorizes persistent public booking and customer-link cutover after the full approved implementation passes release acceptance. The earlier approval requirements below describe the previous release decision.

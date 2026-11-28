@@ -4,7 +4,13 @@
 
 cdx-18 applied the founder-authorized 009 and 010 migrations on the production Neon branch after confirming the exact reviewed files and the closed serving release. Independent catalog reads verified validated migration 008, nullable JSONB care details with a validated object check, and private append-only stay history with the required runtime access. Worker and Pages booking stayed closed. The final design, Business Settings and Studio are on a separate branch.
 
-An authorized staff operator confirmed the run sheet and an existing booking detail loaded after the migrations. The next check is denial for an existing signed-in identity outside the staff allowlist. Queue coverage, Form execution/recovery, physical device/network tests and the timed Pages canary also remain open. Use the serving release under the existing conditional booking authorization. Invoice issuance and messaging maintain their separate requirements.
+An authorized staff operator confirmed the run sheet and an existing booking detail loaded after the migrations.
+
+**2026-11-29 acceptance results (cc-umer):**
+- *Unallowlisted identity:* the founder tried an existing non-allowlisted email in a private window. Cloudflare Access showed its standard "code sent" screen but sent no code. Cloudflare documents that Access sends a one-time PIN only to emails matching an Allow policy, shows the same screen to everyone to prevent enumeration, and logs nothing until a code is entered ([One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [Troubleshoot Access](https://developers.cloudflare.com/cloudflare-one/access-controls/troubleshooting/)). Recorded as **denied at the Access layer**. No identity can currently pass Access while missing from the Worker allowlist. The Worker-layer refusal remains covered by forged and invalid assertion smoke checks and unit tests. The policy was not changed.
+- *Queue coverage:* Fatima is the primary checker and the founder the backup, three times daily (morning, afternoon, evening), while alerts are off. Independent internal email alerts are prepared on `feat/owner-email-alerts` (see `docs/owner-email-alerts.md`) but not deployed.
+- *Form continuity:* a production aggregate found zero Google Form completions since the 2026-11-23 release. The founder has the Apps Script executions link and exact `TEST ONLY` synthetic Form values. Readback is pending.
+- *Physical iPhone/ISP:* not available yet; pending. The next check is denial for an existing signed-in identity outside the staff allowlist. Queue coverage, Form execution/recovery, physical device/network tests and the timed Pages canary also remain open. Use the serving release under the existing conditional booking authorization. Invoice issuance and messaging maintain their separate requirements.
 
 ## Founder launch decision (2026-11-23 PKT)
 

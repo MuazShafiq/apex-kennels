@@ -513,3 +513,8 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Compared the approved staff settings board with local desktop and phone renders. Business Settings now uses the approved two-column fields and inline package prices, responsive section chips with active state, stacked mobile payment facts, and a Before/After publishing review with separate impact rows. Existing owner and rate-card transaction rules remain authoritative.
 - Commit `91c42c6` restores Studio with freshly read rates when a cached browser page returns. Navigation still discards the local draft and export URLs. Seven byte-identical assets now share the approved site originals through the existing authenticated Studio paths.
 - Node 24 typecheck, 365 tests and Worker dry-run passed. All 48 layouts, synthetic booking, and Studio PNG and audit tests passed, including active settings navigation, the rate comparison, and cached-page restoration. cdx-18 retains ownership. The feature branch is the remote backup lane and remains separate from production booking acceptance.
+
+### 2026-11-29 | cdx-18 | Payment re-verification entry
+
+- The approved Replace payment details action opens a separate owner-only, recent-session page. It displays only masked configuration and directs payment changes through the existing authorized operator process. It accepts no bank details and makes no payment or invoice mutations. Issued invoices retain their frozen payment snapshots.
+- Local verification passed 366 tests, typecheck and Worker dry-run. The 48-layout suite exercised the mobile verification link and return navigation. Synthetic booking regressions passed. Production acceptance stays on hold. cdx-18 owns the feature branch and release handoff.

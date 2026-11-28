@@ -26,7 +26,7 @@ const context=(email:string):StaffOptions['context']=>({
 const api=origin+'/staff/settings/rate-cards';
 
 test('staff tools require the signed staff lane and have a separate feature gate',async()=>{
-  for(const path of ['/staff/settings','/staff/studio','/staff/studio/src/studio.js']){
+  for(const path of ['/staff/settings','/staff/settings/payment-verification','/staff/studio','/staff/studio/src/studio.js']){
     for(const [requestEnv,opts,expected] of [
       [env,{},403],[env,{context:context('unallowlisted@example.test')},403],
       [{...env,APEX_RATE_CARDS_ENABLED:'false'},{context:context(staff)},503],
@@ -42,12 +42,36 @@ test('staff tools require the signed staff lane and have a separate feature gate
   assert.match(html,/Only the owner can publish rate cards/);
   assert.match(html,/id="stdDaily"[^>]* disabled/);
   assert.doesNotMatch(html,/id="publish"/);
+  assert.doesNotMatch(html,/Replace payment details/);
   assert.match(html,/aria-current="page">Business settings/);
   const staffMutation=await handleWorkerRequest(new Request(api,{method:'POST'}),env,undefined,options);
   assert.equal(staffMutation.status,403);
   const studio=await handleWorkerRequest(new Request(origin+'/staff/studio'),env,undefined,{context:context(staff)});
   assert.equal(studio.status,200);
   assert.match(await studio.text(),/id="stay-log-studio"/);
+});
+
+test('payment re-verification is a recent-owner read with masked payment information',async()=>{
+  const path=origin+'/staff/settings/payment-verification';
+  const payment={bank:'HBL',accountTitle:'SYNTHETIC TEST PAYEE',accountNumber:'0000001234',iban:'PK00HABB0000000000000000'};
+  const invoke=(request:Request,isOwner:boolean,recent:boolean)=>handleBusinessSettings(
+    request,databaseUrl,isOwner?owner:staff,isOwner,recent,{bankDetailsJson:JSON.stringify(payment)},r=>r.json(),
+  );
+  const request=(method='GET',signed=true)=>new Request(path,{
+    method,headers:signed?{'Cf-Access-Jwt-Assertion':'signed-session-stand-in'}:{},
+  });
+  assert.equal((await invoke(request(),false,true)).status,403);
+  assert.equal((await invoke(request(),true,false)).status,403);
+  assert.equal((await invoke(request('GET',false),true,true)).status,403);
+  assert.equal((await invoke(request('POST'),true,true)).status,405);
+  const response=await invoke(request(),true,true);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control')!,/private, no-store/);
+  const html=await response.text();
+  assert.match(html,/HBL · •••• 1234/);
+  for(const value of [payment.accountTitle,payment.accountNumber,payment.iban,'signed-session-stand-in'])
+    assert(!html.includes(value));
+  assert.doesNotMatch(html,/<form|<input/);
 });
 
 test('settings publish requires recent owner authentication, same origin and a session-scoped CSRF token',async()=>{

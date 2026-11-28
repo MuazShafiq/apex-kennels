@@ -214,6 +214,10 @@ try{
        assert(await menu.evaluate(el=>el===document.activeElement),name+' menu did not restore trigger focus');
      }
      if(name==='small-phone'){
+       await page.getByRole('link',{name:'Replace payment details'}).click();
+       await page.getByRole('heading',{name:'Payment re-verification.'}).waitFor();
+       assert((await page.locator('main').getByRole('textbox').count())===0,name+' payment verification exposes an edit field');
+       await page.getByRole('link',{name:'Back to invoices and payments'}).click();
        const sectionNav=page.getByRole('navigation',{name:'Settings sections'});
        await sectionNav.getByRole('link',{name:'Transport',exact:true}).click();
        await sectionNav.locator('a[href="#transport"][aria-current="location"]').waitFor();

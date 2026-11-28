@@ -13,6 +13,13 @@ const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c
 const asDate = (value: string) => new Intl.DateTimeFormat('en-GB', {
   dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi',
 }).format(new Date(value));
+const settingsHeaders = {
+  'Content-Type':'text/html; charset=utf-8',
+  'Cache-Control':'private, no-store',
+  'X-Content-Type-Options':'nosniff',
+  'X-Robots-Tag':'noindex, nofollow',
+  'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+};
 const fields = [
   ['stdDaily','Standard boarding','PKR',500,50000,1],
   ['cameraDaily','Camera cage','PKR',500,50000,1],
@@ -99,7 +106,9 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<section id="invoices"><h2>Invoices &amp; payments</h2><dl>'
     +'<dt>Next invoice number</dt><dd>'+(nextNumber===null?'Awaiting verified Canva sequence':nextNumber>9999?'Sequence exhausted':String(nextNumber).padStart(4,'0'))+'</dd>'
     +'<dt>Payment details</dt><dd>'+escapeHtml(payment??'Awaiting verified payment details')+'</dd>'
-    +'<dt>WhatsApp invoice sending</dt><dd>'+(invoice.deliveryEnabled==='true'?'Enabled':'Off')+'</dd></dl></section>'
+    +'<dt>WhatsApp invoice sending</dt><dd>'+(invoice.deliveryEnabled==='true'?'Enabled':'Off')+'</dd></dl>'
+    +(canPublish?'<a class="settings-secondary" href="/staff/settings/payment-verification">Replace payment details</a>'
+      +'<p>Requires a recent owner sign-in and re-verification. Issued invoices keep their payment details.</p>':'')+'</section>'
     +'<section id="access"><h2>Access</h2><p>Owner · Rate cards and invoice approval</p><p>Staff · Run sheet, estimates and Studio</p></section>'
     +'<section id="history"><h2>Change history</h2><ul class="settings-history">'+history+'</ul>'
     +(canPublish&&scheduled?'<button type="button" id="withdraw-card" data-version="'+scheduled.version+'">Withdraw version '+scheduled.version+'</button>':'')
@@ -119,6 +128,21 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'</main></body></html>';
 }
 
+function renderPaymentVerification(actor:string,invoice:ApprovalConfig):string {
+  const payment = maskedConfiguredPayment(invoice);
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    +'<title>Payment re-verification | Apex Kennels</title>'+staffNavAssets
+    +'<link rel="stylesheet" href="/site/business-settings.css"></head><body>'
+    +renderStaffNav('settings',true,actor)
+    +'<main class="settings"><header class="settings-title"><div><h1>Payment re-verification<span>.</span></h1></div></header>'
+    +'<section><h2>Payment recipient</h2><p>'+escapeHtml(payment??'Awaiting verified payment details')+'</p>'
+    +'<ol><li>Confirm the replacement HBL recipient and account information with the owner through the private verification channel.</li>'
+    +'<li>Have the authorized operator update the protected payment configuration after separate approval.</li>'
+    +'<li>Verify the masked recipient in Business Settings before resuming invoice issuance.</li></ol>'
+    +'<p>Previously issued invoices retain their original payment details and PDFs.</p>'
+    +'<a class="settings-secondary" href="/staff/settings#invoices">Back to invoices and payments</a></section></main></body></html>';
+}
+
 export async function handleBusinessSettings(
   request: Request, databaseUrl: string, actor: string, owner: boolean, recent: boolean,
   invoice: ApprovalConfig, readJson: (request:Request, limit?:number)=>Promise<unknown>,
@@ -126,14 +150,16 @@ export async function handleBusinessSettings(
 ): Promise<Response> {
   const url = new URL(request.url);
   const token = owner ? csrf(request) : '';
+  if (url.pathname === '/staff/settings/payment-verification') {
+    if (request.method !== 'GET') return json({error:'Method not allowed'},405,{Allow:'GET'});
+    if (!owner || !recent || !token) return json({error:'Sign in again as the owner to verify payment details.'},403);
+    return new Response(renderPaymentVerification(actor,invoice),{headers:settingsHeaders});
+  }
   if (url.pathname === '/staff/settings') {
     if (request.method !== 'GET') return json({error:'Method not allowed'},405,{Allow:'GET'});
     try {
       const settings = await (deps.read ?? readBusinessSettings)(databaseUrl);
-      return new Response(renderBusinessSettings(settings,actor,token,owner&&!!token,invoice),{headers:{
-        'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-        'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-      }});
+      return new Response(renderBusinessSettings(settings,actor,token,owner&&!!token,invoice),{headers:settingsHeaders});
     } catch { return json({error:'Business settings unavailable'},503); }
   }
   const publish = url.pathname === '/staff/settings/rate-cards';

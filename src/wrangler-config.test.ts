@@ -11,6 +11,10 @@ test('production Wrangler deploy preserves dashboard-managed variables',()=>{
     'Deployments must not silently delete Cloudflare dashboard environment variables');
   assert.equal(config.vars?.APEX_STAFF_DRAFTS_ENABLED,'true',
     'Saved invoice drafts must remain enabled after deployment');
+  // Persistent public booking: deploys must carry the accepted open gate.
+  // Rollback is a reviewed revert to "false" plus closed-gate verification.
+  assert.equal(config.vars?.APEX_PUBLIC_BOOKING_ENABLED,'true',
+    'Production deploys must preserve the accepted public booking gate');
 });
 
 test('staging remains a separate Worker and has no production invoice flag',()=>{

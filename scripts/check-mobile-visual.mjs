@@ -214,6 +214,10 @@ try{
        assert(await menu.evaluate(el=>el===document.activeElement),name+' menu did not restore trigger focus');
      }
      if(name==='small-phone'){
+       const sectionNav=page.getByRole('navigation',{name:'Settings sections'});
+       await sectionNav.getByRole('link',{name:'Transport',exact:true}).click();
+       await sectionNav.locator('a[href="#transport"][aria-current="location"]').waitFor();
+       await sectionNav.getByRole('link',{name:'Rates & packages',exact:true}).click();
        await page.getByLabel('30-day package discount').fill('75000');
        assert(await page.locator('#stdPackage').textContent()==='—',name+' invalid package produced a price');
        assert(await page.getByLabel('30-day package discount').getAttribute('aria-invalid')==='true',name+' package error not linked');
@@ -222,6 +226,8 @@ try{
        await page.getByRole('button',{name:'Review and publish'}).click();
        const dialog=page.getByRole('dialog');
        await dialog.waitFor();
+       assert((await dialog.getByRole('row',{name:/Standard boarding/}).getByRole('cell').allTextContents()).join('|')
+         ==='Standard boarding|2,500|2,700',name+' review comparison does not match the edited rate');
        assert((await dialog.innerText()).includes('1 issued invoices unchanged'),name+' missing review impact');
        assert(await dialog.getByRole('button',{name:'Publish',exact:true}).getAttribute('aria-disabled')==='true',name+' unconfirmed publish allowed');
        await dialog.getByRole('checkbox').check();

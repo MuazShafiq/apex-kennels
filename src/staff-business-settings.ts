@@ -49,10 +49,13 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
   const readOnly = canPublish ? '' : ' disabled';
   const input = (field: typeof fields[number]) => {
     const [key,label,unit,min,max,step] = field;
-    return '<label class="settings-field" for="'+key+'"><span>'+label+'</span><span class="settings-control">'
+    const boarding = unit==='PKR';
+    return '<label class="settings-field" for="'+key+'"><span>'+label+'</span><span class="settings-control'+(boarding?' settings-currency':'')+'">'
+      +(boarding?'<span class="settings-prefix" aria-hidden="true">PKR</span>':'')
       +'<input id="'+key+'" name="'+key+'" type="number" min="'+min+'" max="'+max+'" step="'+step+'"'
       +' value="'+escapeHtml(current[key])+'" aria-describedby="'+key+'-error" required'+readOnly+'>'
-      +'<span aria-hidden="true">'+unit+'</span></span><small id="'+key+'-error" class="settings-error"></small></label>';
+      +'<span aria-hidden="true">'+(boarding?(key==='packageDiscount'?'per dog':'a day'):unit)
+      +'</span></span><small id="'+key+'-error" class="settings-error"></small></label>';
   };
   const cardDraft:CardDraft = {
     stdDaily:current.stdDaily,cameraDaily:current.cameraDaily,packageDiscount:current.packageDiscount,
@@ -69,18 +72,20 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<link rel="stylesheet" href="/site/business-settings.css"><script defer src="/site/business-settings.js"></script></head><body>'
     +renderStaffNav('settings',true,email)
     +'<main class="settings" data-state="'+escapeHtml(JSON.stringify(state))+'" data-csrf="'+escapeHtml(token)+'">'
-    +'<header class="settings-title"><h1 tabindex="-1">Business settings<span>.</span></h1>'
-    +'<p>Rates, transport, invoices and access.</p><div class="settings-chip">Rate card v'+current.version+' in effect</div></header>'
+    +'<header class="settings-title"><div><h1 tabindex="-1">Business settings<span>.</span></h1>'
+    +'<p>Rate card version '+current.version+' · in effect since '+escapeHtml(asDate(current.effectiveFrom))+'</p></div>'
+    +(canPublish?'<span class="settings-chip">Owner only</span>':'')+'</header>'
     +'<p class="settings-status" role="status"></p>'
     +(canPublish?'':'<p class="settings-notice">Read-only. Only the owner can publish rate cards.</p>')
     +'<div class="settings-layout"><nav class="settings-sections" aria-label="Settings sections">'
-    +'<a href="#rates">Rates &amp; packages</a><a href="#transport">Transport</a><a href="#invoices">Invoices &amp; payments</a>'
+    +'<a href="#rates" aria-current="location">Rates &amp; packages</a><a href="#transport">Transport</a><a href="#invoices">Invoices &amp; payments</a>'
     +'<a href="#access">Access</a><a href="#history">Change history</a></nav>'
-    +'<form class="settings-form" novalidate><section id="rates"><h2>Rates &amp; packages<span>.</span></h2>'
+    +'<form class="settings-form" novalidate><section id="rates"><h2>Rates &amp; packages</h2>'
     +'<p>Per dog. Arrival and collection both count as billed days.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
-    +'</div><p class="settings-derived" aria-live="polite">30-day package · Standard <output id="stdPackage"></output> · Camera <output id="cameraPackage"></output></p>'
+    +'<div class="settings-derived" aria-live="polite"><strong>30-day package prices</strong>'
+    +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera <output id="cameraPackage"></output></span></div></div></div>'
     +'<p>Grooming is free.</p></section>'
-    +'<section id="transport"><h2>Transport<span>.</span></h2><p>Both pickup and drop-off are full driving loops. Transport rounds up.</p>'
+    +'<section id="transport"><h2>Transport</h2><p>Each pickup or drop-off is a full loop via Bawli. Transport charges round up.</p>'
     +'<div class="settings-grid">'+fields.slice(3,6).map(input).join('')+'</div>'
     +'<fieldset'+readOnly+'><legend>Fuel price</legend><label><input type="radio" name="fuelMode" value="published"'
     +(current.fuelMode==='published'?' checked':'')+'> Published national petrol rate</label>'
@@ -91,18 +96,19 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<label class="settings-field" for="fixedReason"><span>Reason</span><input id="fixedReason" name="fixedReason" type="text" maxlength="120" value="'
     +escapeHtml(current.fixedReason)+'" aria-describedby="fixedReason-error"'+readOnly+'><small id="fixedReason-error" class="settings-error"></small></label></div>'
     +'<p>Route points are managed by the developer and saved with each route.</p></section>'
-    +'<section id="invoices"><h2>Invoices &amp; payments<span>.</span></h2><dl>'
+    +'<section id="invoices"><h2>Invoices &amp; payments</h2><dl>'
     +'<dt>Next invoice number</dt><dd>'+(nextNumber===null?'Awaiting verified Canva sequence':nextNumber>9999?'Sequence exhausted':String(nextNumber).padStart(4,'0'))+'</dd>'
     +'<dt>Payment details</dt><dd>'+escapeHtml(payment??'Awaiting verified payment details')+'</dd>'
     +'<dt>WhatsApp invoice sending</dt><dd>'+(invoice.deliveryEnabled==='true'?'Enabled':'Off')+'</dd></dl></section>'
-    +'<section id="access"><h2>Access<span>.</span></h2><p>Owner · Rate cards and invoice approval</p><p>Staff · Run sheet, estimates and Studio</p></section>'
-    +'<section id="history"><h2>Change history<span>.</span></h2><ul class="settings-history">'+history+'</ul>'
+    +'<section id="access"><h2>Access</h2><p>Owner · Rate cards and invoice approval</p><p>Staff · Run sheet, estimates and Studio</p></section>'
+    +'<section id="history"><h2>Change history</h2><ul class="settings-history">'+history+'</ul>'
     +(canPublish&&scheduled?'<button type="button" id="withdraw-card" data-version="'+scheduled.version+'">Withdraw version '+scheduled.version+'</button>':'')
     +'</section>'
     +(canPublish?'<div class="settings-bar" hidden><span role="status"></span><button type="button" id="discard">Discard</button>'
       +'<button type="button" id="review">Review and publish</button></div>':'')+'</form></div>'
-    +(canPublish?'<dialog id="review-card" aria-labelledby="review-heading"><h2 id="review-heading">Review rate card<span>.</span></h2>'
-      +'<ul id="review-changes"></ul><p id="review-impact"></p>'
+    +(canPublish?'<dialog id="review-card" aria-labelledby="review-heading"><h2 id="review-heading">Publish rate card version '+(state.latest+1)+'?</h2>'
+      +'<table class="settings-diff"><thead><tr><th scope="col">Change</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody id="review-changes"></tbody></table>'
+      +'<ul id="review-impact" class="settings-impact"></ul>'
       +(scheduled?'<p>Version '+scheduled.version+' scheduled for '+escapeHtml(asDate(scheduled.effectiveFrom))
         +' will be withdrawn when you publish this. Its version stays in the history.</p>':'')
       +'<fieldset><legend>When it takes effect</legend><label><input type="radio" name="start" value="now" checked> Now</label>'

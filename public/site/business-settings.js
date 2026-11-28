@@ -17,6 +17,17 @@ for (const label of form.querySelectorAll('label.settings-field')) {
 }
 labels.fuelMode = 'Fuel price source';
 
+const sections = [...page.querySelectorAll('.settings-sections a')];
+function updateCurrentSection() {
+  const current = sections.find(link => link.hash === location.hash) ?? sections[0];
+  for (const link of sections) {
+    if (link === current) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  }
+}
+updateCurrentSection();
+addEventListener('hashchange',updateCurrentSection);
+
 function readCard() {
   const fuelMode = form.elements.fuelMode.value;
   return {
@@ -136,12 +147,21 @@ if (bar) {
     changes.replaceChildren();
     const text = value => typeof value === 'number' ? money.format(value) : value ?? '—';
     for (const key of differences(card)) {
-      const line = document.createElement('li');
-      line.textContent = labels[key] + ' ' + text(state.card[key]) + ' → ' + text(card[key]);
+      const line = document.createElement('tr');
+      for (const value of [labels[key], text(state.card[key]), text(card[key])]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        line.append(cell);
+      }
       changes.append(line);
     }
-    element('review-impact').textContent = state.impact.issued+' issued invoices unchanged · '
-      +state.impact.saved+' saved estimates kept · '+state.impact.open+' open requests repriced';
+    const impact = element('review-impact');
+    impact.replaceChildren();
+    for (const [count,description] of [[state.impact.issued,'issued invoices unchanged'],[state.impact.saved,'saved estimates kept'],[state.impact.open,'open requests repriced']]) {
+      const item = document.createElement('li');
+      item.textContent = count+' '+description;
+      impact.append(item);
+    }
     startChoices[0].checked = true;
     date.disabled = true;
     date.value = '';

@@ -85,6 +85,16 @@ async function boundedBody(request: Request): Promise<unknown> {
 
 // Explicit asset allowlist: no path traversal, directory indexes, demo host or arbitrary static fetch.
 const studioAsset = /^\/staff\/studio\/(?:host\.(?:js|css)|src\/(?:studio\.(?:js|css)|export\.js|image\.js|render\.js|templates\.js|vendor\/html-to-image\.js)|assets\/(?:fonts\/(?:InterTight-latin(?:-ext)?-wght|JetBrainsMono-latin-wght)\.woff2|img\/(?:apex-shepherd-mark\.svg|(?:cut-highlight|cut-powder-pigment|silk-corner-clean)\.png|(?:paw-deboss-raven|paw-painted-coral|paw-painted-powder|paw-trace-powder|paw-trace-raven|paw-wax-poppy|paw-wax-powder|paw-wax-raven|raven-grain-corner)\.webp)))$/;
+const studioImagePrefix = '/staff/studio/assets/img/';
+const sharedStudioImages = new Map([
+  ['apex-shepherd-mark.svg', '/site/v106/open-shepherd.svg'],
+  ['paw-deboss-raven.webp', '/site/v106/paw-deboss-raven.webp'],
+  ['paw-painted-powder.webp', '/site/v106/paw-painted-powder.webp'],
+  ['paw-trace-powder.webp', '/site/v106/paw-trace-powder.webp'],
+  ['paw-trace-raven.webp', '/site/v106/paw-trace-raven.webp'],
+  ['paw-wax-raven.webp', '/book/paw-wax-raven.webp'],
+  ['raven-grain-corner.webp', '/site/v106/raven-grain-corner.webp'],
+]);
 
 /** Call only AFTER the existing verified staff Access authorization and rate-card feature gate. */
 export async function handleStaffStudio(request: Request, env: StudioEnv, actor: StudioActor,
@@ -100,7 +110,9 @@ export async function handleStaffStudio(request: Request, env: StudioEnv, actor:
   }
   if (studioAsset.test(path) && ['GET', 'HEAD'].includes(request.method)) {
     if (!env.ASSETS) return json({error: 'Studio assets unavailable'}, 503);
-    const response = await env.ASSETS.fetch(new Request(request.url, {method: request.method}));
+    const shared = path.startsWith(studioImagePrefix) && sharedStudioImages.get(path.slice(studioImagePrefix.length));
+    const asset = shared ? new URL(shared, request.url) : request.url;
+    const response = await env.ASSETS.fetch(new Request(asset, {method: request.method}));
     const headers = new Headers(response.headers);
     for (const [key, value] of Object.entries(security)) headers.set(key, value);
     return new Response(response.body, {status: response.status, headers});

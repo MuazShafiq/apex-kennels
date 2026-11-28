@@ -68,6 +68,10 @@ test('Studio shell permits browser-local exports with no inline scripts and asse
   assert.equal(asset!.status, 200);
   assert.match(asset!.headers.get('cache-control')!, /private, no-store/);
   assert.ok(fetched.endsWith('/src/studio.js'));
+  const image = new Request('https://staff.example.test/staff/studio/assets/img/paw-wax-raven.webp');
+  const imageResponse = await handleStaffStudio(image, assets, actor, deps);
+  assert.equal(fetched, 'https://staff.example.test/book/paw-wax-raven.webp');
+  assert.match(imageResponse!.headers.get('cache-control')!, /private, no-store/);
   fetched = '';
   assert.equal((await handleStaffStudio(new Request('https://staff.example.test/staff/studio/index.html'), assets, actor, deps))!.status, 404);
   assert.equal(fetched, '');

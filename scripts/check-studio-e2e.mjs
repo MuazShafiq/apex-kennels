@@ -98,6 +98,15 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await waitFor(page, () => !document.querySelector('.sls-dl').disabled);
 
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})));
+  assert.equal(await page.locator('#stay-log-studio .sls').count(), 0);
+  current = {version:6, std:3100, cam:3600, pkgDisc:10000};
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})));
+  await page.getByText('Fact prices from rate card v6').waitFor();
+  assert.equal(await page.locator('#stay-log-studio .sls').count(), 1);
+  await page.getByRole('button', {name:'Fact Prices', exact:true}).click();
+  await waitFor(page, () => document.querySelector('.sls-post').textContent.includes('3,100'));
+
   // Exercise the module's real renderer with a new rate held during its PNG work.
   await page.goto(origin + '/fixture');
   await page.getByRole('button', {name: 'Fact Prices', exact: true}).click();

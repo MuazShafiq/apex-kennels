@@ -601,3 +601,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Stage 2 draft release order
 
 - Prepared the Stage 2 draft on the reviewed retirement branch. Its review diff adds no legacy intake, activation configuration or monitor changes. Retarget to production main once Stage 1 retirement is live and verified. cdx-18 owns the release, with production acceptance outstanding.
+### 2026-11-30 | cdx-18 | Final booking UI corrections and cutover checklist
+
+- Grouped care warnings and notes by dog, with consistent spacing. Kept the Stay Summary totals and space/rate rows and added a Coral dot after every stacked name. Made only the booking Plaque layout responsive and moved its text above the existing rim highlight. Homepage Plaque source and assets were left in place.
+- The booking browser regression covers per-dog warnings and spacing, stacked names and Plaque fitting for long single and multiple names at 320px and 1440px. Updated the cutover runbook to carry forward the native founder acceptance for 0DFF3DF5 and reuse that email and booking for Fatima's final session. cdx-18 owns the release. No production change.

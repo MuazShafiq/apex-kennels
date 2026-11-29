@@ -28,6 +28,7 @@ function harness(fixtures:Fixture[],live=true){
     }
   };
   const delivered:string[]=[];
+  const persisted=new Set<string>();
   const logs:string[]=[];
   const responses=fixtures.map((f):FakeResponse=>({
     getId:()=>f.id,
@@ -82,12 +83,16 @@ function harness(fixtures:Fixture[],live=true){
   runInNewContext(code,sandbox,{filename:'Code.gs'});
   let rejected:string|null=null;
   sandbox.apexSubmit=(response:FakeResponse)=>{
-    if(response.getId()===rejected)throw new Error('Synthetic delivery failure');
-    delivered.push(response.getId());
+    const id=response.getId();
+    if(id===rejected)throw new Error('Synthetic delivery failure');
+    delivered.push(id);
+    if(persisted.has(id))return 200;
+    persisted.add(id);
+    return 201;
   };
   const call=(name:string)=>{const fn=sandbox[name] as (()=>void)|undefined;assert.ok(fn);fn();};
   return {
-    call,delivered,logs,values,triggers,form,
+    call,delivered,logs,values,triggers,form,persisted,
     enableNative:()=>{nativeLive=true;},
     removeLegacyRoute:()=>{legacyStatus=404;},
     reject:(id:string|null)=>{rejected=id;}
@@ -150,6 +155,37 @@ test('legacy credential removal requires closed responses, disabled triggers and
   assert.equal(h.values.has('APEX_INTAKE_TOKEN'),false);
   assert.throws(()=>h.call('apexRestoreRetiredLegacyIntake'),/properties incomplete/);
   assert.equal(h.form.isAcceptingResponses(),false);
+});
+
+test('final retirement checks eligible responses before the normal cursor and resumes separately',()=>{
+  const h=harness([
+    {id:'before-live',ms:cutoff-1},
+    {id:'already-saved',ms:cutoff},
+    {id:'missing',ms:cutoff+1000},
+    {id:'later',ms:cutoff+1000},
+  ]);
+  h.persisted.add('already-saved');
+  h.persisted.add('later');
+  const normalCursor=JSON.stringify({timestampMs:cutoff+2000,responseId:'normal-watermark'});
+  h.values.set('APEX_RECONCILE_CURSOR',normalCursor);
+  h.values.set('APEX_RECONCILE_AFTER',new Date(cutoff+2000).toISOString());
+  h.enableNative();
+  h.call('apexCloseLegacyFormForCutover');
+  h.reject('missing');
+  assert.throws(()=>h.call('apexDisableRetiredLegacyIntake'),/Synthetic delivery failure/);
+  assert.equal(h.values.get('APEX_INTAKE_ENABLED'),'true');
+  assert.deepEqual(h.delivered,['already-saved','later']);
+  assert.equal(JSON.parse(h.values.get('APEX_LEGACY_FINAL_CURSOR')??'{}').responseId,'later');
+  h.reject(null);
+  h.call('apexCloseLegacyFormForCutover');
+  h.call('apexReconcileClosedLegacyForm');
+  h.call('apexDisableRetiredLegacyIntake');
+  assert.deepEqual(h.delivered,['already-saved','later','missing']);
+  assert.deepEqual([...h.persisted].sort(),['already-saved','later','missing']);
+  assert.ok(h.logs.some(line=>line.includes('checked 1 response(s); created 1 missing booking(s)')));
+  assert.ok(h.logs.some(line=>line.includes('checked 0 response(s); created 0 missing booking(s)')));
+  assert.equal(h.values.get('APEX_RECONCILE_CURSOR'),normalCursor);
+  assert.equal(h.values.get('APEX_INTAKE_ENABLED'),'false');
 });
 
 test('50-per-run recovery resumes at the exact cursor, including tied timestamps',()=>{

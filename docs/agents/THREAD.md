@@ -593,3 +593,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
 
 - Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.
+
+### 2026-11-29 | cdx-18 | Retirement draft release order
+
+- Prepared the retirement branch on the persistent booking draft while retaining the post-retirement monitor. After native activation is in production main and the live version is verified, retarget the retirement draft to main and confirm the release diff excludes initial activation. cdx-18 owns the release.

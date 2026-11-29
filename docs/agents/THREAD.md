@@ -459,3 +459,8 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - The connected founder mailbox contains the setup test addressed only to the founder and reporting feed HTTP 200. That proves setup delivery to one mailbox. Alert receipt by Fatima, backup routing and trigger delivery for an actual synthetic booking remain open.
 - The isolated fix/apex-alert-routing worktree adds primary To and backup Cc to both Apps Script send paths, verifies recipient quota before processing, and tests routing and cursor preservation. cdx-18 owns the live follow-up once the verified primary address and authorized editor session are available. Stage 2 work remains on feat/apex-business-settings.
 - On the isolated branch, Node typecheck, all 368 tests and the Worker dry run passed. Authenticated Apps Script source readback matched the original one-recipient version. Chrome required a human debugging approval before editor access. No Apps Script or production configuration changes in this turn.
+
+### 2026-11-29 | cdx-18 | Stage 1 live monitor preparation
+
+- Ported the existing dual-origin live monitor and its regression tests from b46f752 onto the Stage 1 alert-routing branch, so canonical Pages checks can ship with the scheduled release monitor independently of Stage 2. All 36 monitor and gateway tests passed. Fresh closed production smoke passed. The live-mode monitor was exercised only with test responses.
+- The founder inbox still shows only the one-recipient setup message. Google Contacts and the relevant Apex correspondence did not resolve a verified mailbox for Fatima. Chrome still requires approval. No production changes.

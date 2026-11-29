@@ -597,3 +597,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Retirement draft release order
 
 - Prepared the retirement branch on the persistent booking draft while retaining the post-retirement monitor. After native activation is in production main and the live version is verified, retarget the retirement draft to main and confirm the release diff excludes initial activation. cdx-18 owns the release.
+
+### 2026-11-29 | cdx-18 | Stage 2 draft release order
+
+- Prepared the Stage 2 draft on the reviewed retirement branch. Its review diff adds no legacy intake, activation configuration or monitor changes. Retarget to production main once Stage 1 retirement is live and verified. cdx-18 owns the release, with production acceptance outstanding.

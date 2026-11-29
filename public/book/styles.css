@@ -1672,6 +1672,9 @@ body {
 .bk .tk-name .pt {
   color: var(--poppyR);
 }
+.bk .tk-name-ending {
+  white-space: nowrap;
+}
 .bk .tk-name.empty {
   color: #a99ca1;
 }
@@ -2012,24 +2015,96 @@ body {
 .bk .plq-stage {
   container: ps / inline-size;
 }
-@container ps (max-width:640px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.86;
-  }
+.bk .plq-stage .pq {
+  width: min(100%, 560px);
+  margin-inline: auto;
+  padding: clamp(24px, 5cqw, 30px) clamp(18px, 6.8cqw, 38px) 26px;
 }
-@container ps (max-width:560px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.74;
-  }
+.bk .plq-stage .pq-h {
+  gap: clamp(8px, 3.6cqw, 20px);
 }
-@container ps (max-width:470px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.6;
+.bk .plq-stage .pq-h .mk {
+  flex: none;
+  width: clamp(36px, 14cqw, 80px);
+  height: clamp(32px, 12cqw, 67px);
+}
+.bk .plq-stage .pq-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bk .plq-stage .pq-t b {
+  font-size: clamp(14px, 5cqw, 28px);
+}
+.bk .plq-stage .pq-t span {
+  font-size: clamp(11px, 2.5cqw, 14px);
+}
+.bk .plq-stage .np {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7em 1.4em;
+  height: auto;
+  min-height: 9em;
+  padding: clamp(20px, 4cqw, 26px) clamp(12px, 5.4cqw, 30px);
+  text-align: center;
+}
+.bk .plq-stage .np-names,
+.bk .plq-stage .np-meta {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.bk .plq-stage .np-names {
+  display: grid;
+  gap: 0.5em;
+}
+.bk .plq-stage .np-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.7em 1.4em;
+}
+.bk .plq-stage .pq-multiple .np-names {
+  flex-basis: 100%;
+}
+.bk .plq-stage .np-n {
+  font-size: clamp(24px, 8cqw, 55px);
+  line-height: 1.08;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bk .plq-stage .pq-multiple .np-n {
+  font-size: clamp(24px, 6cqw, 36px);
+}
+.bk .plq-stage .np-d {
+  white-space: normal;
+  letter-spacing: 0.1em;
+}
+.bk .plq-stage .np-glow {
+  top: auto;
+  bottom: -3.7em;
+}
+.bk .plq-stage .pq-f {
+  gap: 10px;
+}
+.bk .plq-stage .code {
+  min-width: 0;
+  max-width: 55%;
+}
+.bk .plq-stage .code svg {
+  max-width: 100%;
+  height: auto;
+}
+@container ps (max-width:420px) {
+  .bk .plq-stage .np-meta {
+    flex-basis: 100%;
+    flex-direction: column;
   }
 }
 @container ps (max-width:380px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.5;
+  .bk .plq-stage .screw {
+    width: 12px;
+    height: 12px;
+    top: 10px;
   }
 }
 .bk .done-v .sent-list {
@@ -2317,11 +2392,23 @@ body {
 .bk .tchoice {
   margin-top: 8px;
 }
-.bk .note[data-yes-note] {
-  margin: 18px 0 20px;
+.bk .dog-care,
+.bk .dog-care .grid {
+  display: grid;
+  gap: 16px;
 }
-.bk .care-notes {
-  margin-top: 20px;
+.bk .dog-care + .dog-care {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(18, 7, 9, 0.14);
+}
+.bk .dog-care h3,
+.bk .dog-care .grid,
+.bk .dog-care .note[data-yes-note] {
+  margin: 0;
+}
+.bk .dog-care h3 {
+  overflow-wrap: anywhere;
 }
 .bk .transport-note {
   margin-top: 16px;

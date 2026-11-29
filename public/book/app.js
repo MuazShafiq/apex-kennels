@@ -521,10 +521,33 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     node.classList.toggle('muted',!value);
   }
 
+  function updateDogSummaryRows(data){
+    const grooming=$('[data-tk-grooming]');
+    for(const row of $$('[data-tk-dog]'))row.remove();
+    for(const row of $$('[data-tk-single-dog]'))row.hidden=extraDogs.length>0;
+    if(!extraDogs.length)return;
+    ['',...extraDogs.map(({prefix})=>prefix)].forEach((prefix,index)=>{
+      const space=field(data,prefix+'cameraCageRequested');
+      const row=document.createElement('div');
+      row.setAttribute('data-tk-dog','');
+      const name=document.createElement('dt');
+      name.textContent=field(data,prefix+'petName')||'Dog '+(index+1);
+      const detail=document.createElement('dd');
+      detail.textContent=spaceLabel(space)||'Space not chosen';
+      if(rates?.[space]){
+        const daily=document.createElement('span');
+        daily.textContent=rupees(rates[space].daily)+' per billed day';
+        detail.append(daily);
+      }
+      row.append(name,detail);
+      grooming.before(row);
+    });
+  }
+
   function updateSummary(){
     const data=new FormData(form);
     const s=stay(data);
-    const name=bookingDogNames(data);
+    const name=extraDogs.length?(extraDogs.length+1)+' dogs':bookingDogNames(data);
     refreshDogs(data);
     for(const node of $$('[data-booking-rate]')){
       const rate=rates?.[node.dataset.bookingRate];
@@ -538,6 +561,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
     summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+' per billed day':'','—');
+    updateDogSummaryRows(data);
     summaryValue('[data-tk-trans]',transportChoice()==='none'?(noTransport.checked?'None':''):'To be quoted','Not chosen');
     $('[data-tk-tot]').textContent=rupees(s.total);
     $('[data-tk-tot]').classList.toggle('price-pending',s.total===null);
@@ -842,6 +866,81 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   });
 
   const turnstile=document.getElementById('turnstile');
+  const availability=$('[data-booking-availability]',preview);
+  const retrySecurity=$('[data-security-retry]');
+
+  function loadTurnstile(){
+    if(typeof window.turnstile?.render==='function')return Promise.resolve(window.turnstile);
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      function unavailable(){
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error('Security script unavailable'));
+      }
+      const timer=setTimeout(unavailable,12000);
+      script.onerror=unavailable;
+      script.onload=()=>{
+        if(typeof window.turnstile?.render!=='function'){unavailable();return;}
+        clearTimeout(timer);
+        resolve(window.turnstile);
+      };
+      document.head.append(script);
+    });
+  }
+
+  function bookingCheckFailed(text){
+    challenge=null;
+    submit.disabled=true;
+    submit.setAttribute('aria-describedby','preview');
+    turnstile.hidden=true;
+    availability.textContent=text;
+    preview.hidden=false;
+    retrySecurity.hidden=false;
+    retrySecurity.disabled=false;
+  }
+
+  async function checkBookingAvailability(){
+    retrySecurity.disabled=true;
+    let config;
+    try{
+      const response=await fetch('/api/book/config',{credentials:'omit',cache:'no-store'});
+      if(!response.ok)throw new Error('Booking config unavailable');
+      config=await response.json();
+    }catch{
+      bookingCheckFailed('Could not check booking availability. Try again.');
+      return;
+    }
+    if(config?.enabled===false){
+      availability.textContent='Online requests are currently unavailable.';
+      retrySecurity.hidden=true;
+      return;
+    }
+    if(config?.enabled!==true||typeof config.siteKey!=='string'||!config.siteKey.trim()){
+      bookingCheckFailed('Could not check booking availability. Try again.');
+      return;
+    }
+    try{
+      const widget=await loadTurnstile();
+      if(turnstileId!==null)widget.remove(turnstileId);
+      turnstile.hidden=false;
+      preview.hidden=true;
+      retrySecurity.hidden=true;
+      turnstileId=widget.render(turnstile,{
+        sitekey:config.siteKey.trim(),
+        action:'apex-booking',
+        callback(token){challenge=token;submit.disabled=sending||formView.hidden;},
+        'expired-callback'(){challenge=null;submit.disabled=true;},
+        'error-callback'(){bookingCheckFailed('The security check could not load. Try again.');}
+      });
+      if(retrySecurity.hidden)submit.removeAttribute('aria-describedby');
+    }catch{
+      bookingCheckFailed('The security check could not load. Try again.');
+    }
+  }
+
+  retrySecurity.addEventListener('click',checkBookingAvailability);
   displayTransport();
   renderSteps();
   let rateRead;
@@ -867,27 +966,5 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   refreshRates();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRates();});
   setInterval(()=>{if(!document.hidden&&!formView.hidden)refreshRates();},60_000);
-  fetch('/api/book/config',{credentials:'omit',cache:'no-store'}).then(response=>{
-    if(!response.ok)throw new Error('Not available');
-    return response.json();
-  }).then(config=>{
-    if(config.enabled!==true||typeof config.siteKey!=='string')return;
-    if(!window.turnstile)throw new Error('Security check unavailable');
-    turnstile.hidden=false;
-    turnstileId=window.turnstile.render(turnstile,{
-      sitekey:config.siteKey,
-      action:'apex-booking',
-      callback(token){challenge=token;submit.disabled=sending||formView.hidden;},
-      'expired-callback'(){challenge=null;submit.disabled=true;},
-      'error-callback'(){
-        challenge=null;submit.disabled=true;
-        showMessage('The security check could not load. Reload and try again.');
-      }
-    });
-    preview.hidden=true;
-    submit.removeAttribute('aria-describedby');
-  }).catch(()=>{
-    turnstile.hidden=true;
-    $('[data-booking-availability]',preview).textContent='Online requests are temporarily unavailable.';
-  });
+  checkBookingAvailability();
 })();

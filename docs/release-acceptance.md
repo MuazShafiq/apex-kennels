@@ -1,6 +1,8 @@
 # Remaining release acceptance
 
-## November 28 reconciliation
+The [native booking cutover](native-booking-cutover.md) is the current Stage 1 procedure. It uses canonical Pages for customer acceptance, includes final legacy Form retirement after native verification, and supersedes the dated Worker-host, physical iPhone and ongoing Form fallback instructions below.
+
+## November 28 reconciliation (historical)
 
 Read-only Wrangler inspection found deployment `21f9bbac-2087-4f2b-8b54-ac02075ea018` serving Worker version `016e4346-6d56-41b8-aaf6-4288c3d41c7f` at 100%. The serving inventory had `APEX_PUBLIC_BOOKING_ENABLED=false` and no invoice approval, issuance, invoice WhatsApp, owner alert or rate-card activation bindings. Worker and Pages passed the closed-booking and exact-pin checks. On November 29 PKT an authenticated read-only query against production branch `br-dry-lab-azyb3ewl`, compute `ep-bold-mud-azjqt3cx`, database `neondb`, confirmed the validated 008 consent constraint, the absence of the 009 care column and the absence of the 010 stay-history table. The Form ingestion ledger joined to persisted Form bookings returned one completion in the previous seven days and zero since the serving deployment. This leaves current Form recovery unverified.
 

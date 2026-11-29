@@ -162,6 +162,34 @@ try{
   await receipt.page.close();
   saved.length=0;
   challengeChecks=0;
+  const securityRetry=await browser.newPage();
+  let scriptAttempts=0;
+  await securityRetry.route('https://challenges.cloudflare.com/**',route=>{
+    scriptAttempts++;
+    if(scriptAttempts===1)return route.abort();
+    return route.fulfill({contentType:'application/javascript',body:`
+      window.turnstile={
+        render(_target,options){
+          if(options.action!=='apex-booking')throw new Error('Wrong action');
+          queueMicrotask(()=>options.callback('ci-synthetic-token'));
+          return 1;
+        }
+      };
+    `});
+  });
+  await securityRetry.goto(origin+'/book');
+  await fillBookingThroughDog(securityRetry);
+  await securityRetry.locator('#transport-none').check();
+  await fillBookingCareAndContact(securityRetry);
+  await securityRetry.getByRole('button',{name:'Retry booking check'}).waitFor();
+  assert.match(await securityRetry.locator('#preview').textContent(),/security check could not load/i);
+  assert.equal(await securityRetry.locator('#submit').isDisabled(),true);
+  await securityRetry.getByRole('button',{name:'Retry booking check'}).click();
+  await waitForBrowser(securityRetry,()=>document.querySelector('#submit')?.disabled===false);
+  assert.equal(scriptAttempts,2);
+  assert.equal(await securityRetry.locator('[name="customerName"]').inputValue(),'APEX CANARY BROWSER TEST');
+  await securityRetry.close();
+
   // Both selected: reuse the pickup gate unless the customer explicitly
   // requests a different drop-off location.
   const first=await newPage({atTransport:false});
@@ -203,6 +231,18 @@ try{
   }
   assert.equal(await first.page.locator('[data-tk-tot]').textContent(),'Rs 16,500');
   assert.equal(await first.page.locator('[data-tk-space]').textContent(),'1 standard + 1 camera');
+  await first.page.setViewportSize({width:320,height:568});
+  await first.page.locator('[data-sum-open]').click();
+  const dogRows=first.page.locator('#mobile-summary [data-tk-dog]');
+  assert.deepEqual(await dogRows.locator('dt').allTextContents(),['APEX SYNTHETIC CANARY DOG','Synthetic Dog Two']);
+  assert.deepEqual(await dogRows.locator('dd span').allTextContents(),['Rs 2,500 per billed day','Rs 3,000 per billed day']);
+  assert.equal(await first.page.locator('#mobile-summary [data-tk-single-dog]:visible').count(),0);
+  assert.equal(await first.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await first.page.locator('[data-sum-close]').click();
+  await first.page.setViewportSize({width:1440,height:900});
+  await first.page.locator('[data-side] [data-tk-dog]').first().waitFor({state:'visible'});
+  assert.equal(await first.page.locator('[data-side] [data-tk-dog]:visible').count(),2);
+  await first.page.setViewportSize({width:390,height:844});
   await first.page.locator('[data-next="2"]').click();
   await first.page.locator('#transport-pickup').check();
   await first.page.locator('#transport-dropoff').check();

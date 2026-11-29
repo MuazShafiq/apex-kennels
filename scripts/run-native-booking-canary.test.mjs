@@ -94,7 +94,7 @@ async function watchdogFixture(t,serving){
   ]);
   const env={...process.env,APEX_TEST_ACTIVE:active,APEX_TEST_CALLS:calls,
     NODE_OPTIONS:'--import='+pathToFileURL(preload).href};
-  const args=[watchdog,'watch',baseline,candidate,root,String(Date.now()+1200)];
+  const args=[watchdog,'watch',baseline,candidate,root,String(Date.now()+2000)];
   return {env,args,active,calls,status};
 }
 
@@ -117,6 +117,8 @@ test('a detached watchdog restores the exact baseline after its launcher exits',
     });
     child.unref();
   `,'--','fixture',...f.args],{env:f.env,timeout:5000,windowsHide:true});
+  assert.equal(await readFile(f.active,'utf8'),candidate,'Launcher must exit before rollback');
+  assert.equal(await readFile(f.calls,'utf8'),'');
   assert.equal(await waitForProgress(f.status),'closed');
   assert.equal(await readFile(f.active,'utf8'),baseline);
   assert.equal((await readFile(f.calls,'utf8')).trim(),baseline);

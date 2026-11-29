@@ -1,5 +1,16 @@
 # Fatima: release decisions and unresolved items
 
+## One final session
+
+- **Booking email and staff access.** In your own Hotmail inbox, find the `[TEST] New Apex booking request #0DFF3DF5` email. Open its private link with your own staff account and confirm you can see both dogs, their care notes and the two transport pins. Confirm you will monitor new requests first, with Muaz as backup. Use the same sign-in to confirm the identity that should have owner access to Business Settings.
+- **Payment details.** Privately compare the intended HBL account title, account number and IBAN against an official bank record and the details intended for future invoices. Confirm a match or flag a correction through the private payment settings. Keep the actual numbers out of this checklist and GitHub.
+- **Latest invoice number.** Check the current four-digit sequence in Canva or the invoice register. Privately confirm the highest number already used or reserved, including any voided number that should stay unavailable. Recheck at the later invoice activation if another invoice has been created.
+- **Booking links you manage.** Flag where customers still receive the Google Form, including profile links, pinned posts, Google Business, QR cards or saved replies where used. Replace those targets with https://apexkennels.pages.dev/book after native bookings are confirmed live. Keep a private record of the former link placements for rollback.
+
+The email, staff and queue checks close booking acceptance. Payment and invoice numbering evidence is for the separate financial release. Invoice issuance and WhatsApp stay disabled.
+
+## Earlier decisions and background
+
 The Google Form and staff booking review already exist. Pricing rules below are confirmed; the remaining business approvals and operational checks are release gates. Do not ask again for decisions already supplied. See [production release checklist](production-release-readiness-2026-11-15.md) for evidence requirements. Implementation status in this document is historical where it says a feature is still to be built.
 
 ## Invoice and approval

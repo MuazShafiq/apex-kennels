@@ -22,6 +22,11 @@ function fixture(overrides={}){
       const status=onPages?(sameOrigin?overrides.pagesSameOriginStatus:overrides.pagesForeignStatus):overrides.postStatus;
       return new Response(null,{status:status??(sameOrigin?400:403)});
     }
+    if(path==='/api/owner-email-feed'){
+      assert.equal(options.method,undefined);
+      assert.equal(options.headers,undefined);
+      return new Response(null,{status:onPages?overrides.pagesEmailFeedStatus??404:overrides.emailFeedStatus??401});
+    }
     if(onPages)return new Response(null,{status:overrides.pagesPrivateStatus??404});
     assert(path.startsWith('/staff'));
     return new Response(null,{status:overrides.staffStatus??302,headers:{location:overrides.location??'https://team.cloudflareaccess.com/cdn-cgi/access/login'}});
@@ -29,7 +34,7 @@ function fixture(overrides={}){
 }
 test('live monitor sends only empty invalid envelopes and no credentials',async()=>{
   const f=fixture();await checkBookingCutover(base,f.fetcher);
-  assert.equal(f.calls.length,8);
+  assert.equal(f.calls.length,9);
   assert(f.calls.every(x=>!x.options.headers?.Authorization));
   assert(f.calls.filter(x=>x.options.method==='POST').every(x=>x.options.body==='{}'));
 });
@@ -44,6 +49,12 @@ test('unexpected writes, data exposure or unsafe auth redirects fail',async()=>{
     const f=fixture(overrides);await assert.rejects(checkBookingCutover(base,f.fetcher));
   }
 });
+test('live monitoring requires the Worker email feed to be configured and protected',async()=>{
+  for(const status of [200,404,503]){
+    const f=fixture({emailFeedStatus:status});
+    await assert.rejects(checkBookingCutover(base,f.fetcher),/Worker booking email feed did not return 401/);
+  }
+});
 test('non-origin or insecure targets fail before any request',async()=>{
   for(const origin of ['http://apex.example','https://user:password@apex.example','https://apex.example/path','https://apex.example/?query']){
     const f=fixture();await assert.rejects(checkBookingCutover(origin,f.fetcher));assert.equal(f.calls.length,0);
@@ -53,7 +64,7 @@ test('canonical production monitor also checks the Pages gateway without writing
   const f=fixture();await checkBookingCutover(worker,f.fetcher);
   const pagesCalls=f.calls.filter(x=>x.url.origin===pages);
   assert.deepEqual(pagesCalls.map(x=>x.url.pathname),[
-    '/api/book/config','/api/book','/api/book','/staff','/staff/api/bookings','/staff/booking/action','/api/ingest'
+    '/api/book/config','/api/book','/api/book','/staff','/staff/api/bookings','/staff/booking/action','/api/ingest','/api/owner-email-feed'
   ]);
   assert.deepEqual(pagesCalls.filter(x=>x.options.method==='POST').map(x=>x.options.headers.Origin),[
     pages,'https://invalid.example'
@@ -65,7 +76,8 @@ test('closed Pages, wrong rejection or exposed Pages routes fail with a healthy 
     [{pagesConfig:{enabled:false}},/not configured live on .*pages.dev/],
     [{pagesSameOriginStatus:503},/invalid-envelope\/origin rejection failed on .*pages.dev/],
     [{pagesForeignStatus:400},/invalid-envelope\/origin rejection failed on .*pages.dev/],
-    [{pagesPrivateStatus:200},/Pages private route/]
+    [{pagesPrivateStatus:200},/Pages private route/],
+    [{pagesEmailFeedStatus:401},/Pages private route.*owner-email-feed/]
   ]){
     const f=fixture(overrides);
     await assert.rejects(checkBookingCutover(worker,f.fetcher),message);

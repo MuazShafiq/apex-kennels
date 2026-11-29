@@ -499,3 +499,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
 - Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.
+
+### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
+
+- Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.

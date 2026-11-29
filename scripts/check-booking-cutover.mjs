@@ -3,6 +3,7 @@ import {pathToFileURL} from 'node:url';
 
 const workerOrigin='https://apex-kennels-api.muaz-shafiq18.workers.dev';
 const pagesOrigin='https://apexkennels.pages.dev';
+const emailFeedPath='/api/owner-email-feed';
 
 async function checkLiveBooking(request,origin){
   const config=await request('/api/book/config');
@@ -36,6 +37,9 @@ export async function checkBookingCutover(origin,fetcher=fetch){
     method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
   });
   if(retired.status!==404)throw new Error('Retired legacy intake did not return 404');
+  // The configured feed rejects anonymous requests before querying Neon.
+  const emailFeed=await request(emailFeedPath);
+  if(emailFeed.status!==401)throw new Error('Worker booking email feed did not return 401');
   // Keep security evidence in the live mode without reading staff/customer records.
   for(const path of ['/staff','/staff/booking','/staff/draft','/staff/invoices']){
     const response=await request(path);
@@ -49,7 +53,7 @@ export async function checkBookingCutover(origin,fetcher=fetch){
   if(base.origin===workerOrigin){
     const pagesRequest=requestAt(pagesOrigin);
     await checkLiveBooking(pagesRequest,pagesOrigin);
-    for(const path of ['/staff','/staff/api/bookings','/staff/booking/action','/api/ingest']){
+    for(const path of ['/staff','/staff/api/bookings','/staff/booking/action','/api/ingest',emailFeedPath]){
       const response=await pagesRequest(path);
       if(response.status!==404)throw new Error('Pages private route did not return 404: '+path);
     }
@@ -58,5 +62,5 @@ export async function checkBookingCutover(origin,fetcher=fetch){
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   await checkBookingCutover(process.env.APEX_WORKER_ORIGIN||workerOrigin);
-  console.log('PASS live booking config, retired legacy intake, empty-envelope/origin rejection and private routes');
+  console.log('PASS live booking config, retired legacy intake, protected booking email feed, empty-envelope/origin rejection and private routes');
 }

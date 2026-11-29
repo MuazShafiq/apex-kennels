@@ -510,3 +510,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - The retirement draft now checks every eligible Form response from the original live activation cutoff with a separate final cursor. Each authenticated intake 200 or 201 advances the cursor. Conflicts and failed delivery stop the batch for private investigation. Normal scheduled recovery keeps its original cursor for rollback. Triggers remain enabled until a final recheck finds zero pending responses.
 - The isolated fixture demonstrated a missing response before the recurring recovery cursor, an interruption among equal-timestamp responses, idempotent readback of existing records and exclusion of pre-activation history. All 366 tests, typecheck, Form syntax and Worker dry-run passed. No production Form test, message, deployment or activation. cdx-18 owns the coordinated native canary.
+
+### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
+
+- The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.

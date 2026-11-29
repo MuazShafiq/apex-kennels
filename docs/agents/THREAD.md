@@ -504,3 +504,8 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Grouped care warnings and notes by dog, with consistent spacing. Kept the Stay Summary totals and space/rate rows and added a Coral dot after every stacked name. Made only the booking Plaque layout responsive and moved its text above the existing rim highlight. Homepage Plaque source and assets were left in place.
 - The booking browser regression covers per-dog warnings and spacing, stacked names and Plaque fitting for long single and multiple names at 320px and 1440px. Updated the cutover runbook to carry forward the native founder acceptance for 0DFF3DF5 and reuse that email and booking for Fatima's final session. cdx-18 owns the release. No production change.
+
+### 2026-11-30 | cdx-18 Meta provider onboarding
+
+- The delegated WhatsApp lane reached the signed-in Meta App Dashboard and Business Suite WhatsApp Accounts in the existing browser session. The two displayed developer apps and selected business context did not identify Apex. The business picker was obscured by a Meta prompt. Confirm the intended portfolio, app and WABA or approve creation in the correct portfolio. No asset, credential, billing, webhook, gate or recipient change was made.
+- Updated the direct Cloud API rollout guide with prepared Utility template copy, account and permission checks, pricing boundary and a staging acceptance path that preserves synthetic suppression and the existing Form. The 34 targeted WhatsApp, signed callback, consent and invoice delivery tests passed on main 0c3b0ec using synthetic fixtures. The root operator owns subsequent authorized provider or production changes.

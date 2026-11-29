@@ -88,7 +88,8 @@ test('database errors do not reveal internal details',async()=>{
 
 test('public rate card exposes only boarding rates and revalidates on a change',async()=>{
   const url='https://example.workers.dev/api/rate-card/current';
-  const current={...env,APEX_RATE_CARDS_ENABLED:'true'};
+  const rateEnv:WorkerEnv={DATABASE_URL:'postgresql://fake.invalid/demodb'};
+  const current={...rateEnv,APEX_RATE_CARDS_ENABLED:'true'};
   let version=3;
   const times:(string|null)[]=[];
   const deps:Parameters<typeof handleWorkerRequest>[3]={readRateCard:async(_db,at=null)=>{
@@ -98,7 +99,7 @@ test('public rate card exposes only boarding rates and revalidates on a change',
       fixedReason:'Internal fuel reason',kmPerLitre:12,markupPct:20,freshnessHours:24,
       createdBy:'owner@example.test',createdAt:'2026-11-01T00:00:00+05:00',summary:'Internal summary'};
   }};
-  const disabled=await handleWorkerRequest(new Request(url),env,undefined,deps);
+  const disabled=await handleWorkerRequest(new Request(url),rateEnv,undefined,deps);
   assert.equal(disabled.status,503);
   for(const query of ['?bad=1','?at=','?at=2026-02-30T00:00:00Z','?at=2026-11-28T24:00:00Z','?at=a&at=a']){
     const invalid=await handleWorkerRequest(new Request(url+query),current,undefined,deps);

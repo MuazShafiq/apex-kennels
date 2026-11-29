@@ -4,7 +4,7 @@ The standalone Apps Script polls an authenticated Worker feed every five minutes
 
 ## Production checkpoint
 
-On November 29, the serving Worker returned 401 without credentials and 200 with the configured feed secret. Its cursor-only bootstrap returned no historical items. The Pages hostname returned 404 for the feed. The founder's connected Gmail inbox contained a setup message addressed only to the founder, reporting feed HTTP 200. This verifies the setup message reached the founder's mailbox. The trigger, Fatima's receipt and delivery of a booking-generated alert still require verification.
+On November 29, the serving Worker returned 401 without credentials and 200 with the configured feed secret. Its cursor-only bootstrap returned no historical items. The Pages hostname returned 404 for the feed. The standalone script was updated and read back. Its settings show Fatima as primary and the founder as backup, with one enabled scheduled poll trigger and the existing cursor. A synthetic Google Form submission saved one booking with one intake event and zero invoices. At 00:59:31 UTC the poller sent a matching [TEST] alert, addressed to Fatima with the founder copied. The founder's copy reached Gmail. The existing authorized founder session opened the protected booking detail. Fatima's inbox receipt and her own Access session still require confirmation.
 
 ## Configuration and acceptance before booking cutover
 

@@ -499,3 +499,8 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
 - Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.
+
+### 2026-11-29 | cdx-18 | Reproducible bounded native canary
+
+- Added a repository canary operator with read-only rehearsal, an independent timed rollback process, early closure after the synthetic booking, and exact-version recovery. Preflight verifies both public hosts are closed and only the booking gate differs between the reviewed Worker inventories. Unacknowledged or unobserved deployment leaves the watchdog armed through its original deadline.
+- Focused binding tests passed. The read-only production rehearsal passed for baseline 86d3ff5a-e64b-4df3-8713-671e511e81d9 and candidate eaf879f7-821a-4f37-b34c-030cd1151a02. No production deployment, write, message or activation. cdx-18 owns the coordinated canary and inbox verification.

@@ -452,3 +452,10 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-23 | cdx-18 | Form persistence evidence
 
 - Production Neon read-only aggregate for the identified production branch joined Google Form ingestion events to their persisted Google Form bookings. One completion occurred in the last seven days and none since the serving release deployed at 11:25 UTC. No customer fields or identifiers were read. Current authenticated Form and recovery continuity therefore remain unverified. No submission or production write performed.
+
+### 2026-11-29 | cdx-18 | Stage 1 internal email routing
+
+- Serving production Worker deployment 9971f16d-9a3a-43d3-92ee-6e8674b462a0 returned HTTP 401 without feed credentials and 200 with the configured secret. Bootstrap returned a cursor and zero items. Pages returned 404 for the feed. Closed production smoke passed and the serving version has public booking false, with no invoice approval, issuance, customer WhatsApp or owner WhatsApp activation bindings.
+- The connected founder mailbox contains the setup test addressed only to the founder and reporting feed HTTP 200. That proves setup delivery to one mailbox. Alert receipt by Fatima, backup routing and trigger delivery for an actual synthetic booking remain open.
+- The isolated fix/apex-alert-routing worktree adds primary To and backup Cc to both Apps Script send paths, verifies recipient quota before processing, and tests routing and cursor preservation. cdx-18 owns the live follow-up once the verified primary address and authorized editor session are available. Stage 2 work remains on feat/apex-business-settings.
+- On the isolated branch, Node typecheck, all 368 tests and the Worker dry run passed. Authenticated Apps Script source readback matched the original one-recipient version. Chrome required a human debugging approval before editor access. No Apps Script or production configuration changes in this turn.

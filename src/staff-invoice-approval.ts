@@ -40,27 +40,32 @@ export function renderInvoiceApprovalPage(data:{saved?:SavedReview;invoice?:Appr
     if(review.ownerOverride)content+='<details><summary>Recent owner edits</summary><ol>'+review.ownerOverride.history.map(h=>'<li>Revision '+h.revision+' / '+esc(h.action)+' / '+esc(h.actor)+' / '+esc(h.at)+' / PKR '+h.totalPkr+'</li>').join('')+'</ol></details>';
   }
   if(!invoice){
+    const canRecordConsent=data.sendEnabled&&!review.booking.synthetic;
     content+='<h2>Confirm the reviewed snapshot</h2><p>Approval freezes the prices, payment recipient and invoice number. Check the latest manually issued Canva number first. A recently authenticated owner session is required.</p>';
     if(!data.approvalEnabled)content+='<p role="status">Invoice approval is disabled.</p>';
     else content+=form('approve',id,hidden('revision',String(revision))+
       field('invoiceNumber','Four-digit invoice number','required pattern="[0-9]{4}" inputmode="numeric" maxlength="4"')+
       (review.transport?check('transportVerified','I checked the actual kennel entrance, Bawli approach and customer gate(s), including both driving loops.',true)+check('fuelVerified','I verified this saved fuel price with its date and source, and checked exceptions.',true):'')+
-      '<fieldset><legend>Customer WhatsApp consent (optional for internal approval)</legend><p>Record only explicit consent to receive this invoice PDF. A phone number alone is insufficient. Leave all three fields blank to approve without delivery.</p>'+
+      (canRecordConsent?'<fieldset><legend>Customer WhatsApp consent (optional for internal approval)</legend><p>Record only explicit consent to receive this invoice PDF. A phone number alone is insufficient. Leave all three fields blank to approve without delivery.</p>'+
       field('phone','Consenting WhatsApp number','type="tel" autocomplete="off" maxlength="24"')+
       field('consentedAt','Consent time (UTC ISO timestamp)','placeholder="2026-11-15T09:00:00Z" maxlength="30"')+
-      field('evidence','Consent evidence reference','maxlength="200" autocomplete="off"')+'</fieldset>'+
-      check('confirmed','I reviewed this exact saved revision, number and payment recipient configuration. If I choose issue and send, I authorize sending the immutable PDF to the explicitly consenting recipient.',true),'Approve snapshot',
+      field('evidence','Consent evidence reference','maxlength="200" autocomplete="off"')+'</fieldset>':'')+
+      check('confirmed','I reviewed this exact saved revision, number and payment recipient configuration.'+
+        (data.issuanceEnabled&&canRecordConsent?' If I choose issue and send, I authorize sending the immutable PDF to the explicitly consenting recipient.':''),true),'Approve snapshot',
       (data.issuanceEnabled&&!review.booking.synthetic?'<button type="submit" name="intent" value="issue_only">Approve &amp; issue</button>':'')+
-      (data.issuanceEnabled&&data.sendEnabled&&!review.booking.synthetic?'<button type="submit" name="intent" value="issue_and_send">Approve, issue &amp; send</button><p>Issue and send requires all consent fields. Approval and issuance are saved before contacting Meta; interrupted work can be resumed.</p>':''));
+      (data.issuanceEnabled&&canRecordConsent?'<button type="submit" name="intent" value="issue_and_send">Approve, issue &amp; send</button><p>Issue and send requires all consent fields. Approval and issuance are saved before contacting Meta; interrupted work can be resumed.</p>':''));
   }else{
     content+='<p>Approved data and issued PDF are immutable. For a correction, retain this invoice and its number, stop pending delivery, and follow the controlled correction procedure with the owner; never overwrite or resend a corrected file under this number.</p>';
-    content+=`<p role="status">Invoice status: ${esc(invoice.status)}. Delivery: ${esc(deliveryStatus??'not queued')}.</p>`;
+    const showDelivery=data.sendEnabled||!!data.delivery||!!invoice.snapshot.consent;
+    content+='<p role="status">Invoice status: '+esc(invoice.status)+'.'+
+      (showDelivery?' Delivery: '+esc(deliveryStatus??'not queued')+'.':'')+'</p>';
     if(data.delivery)content+='<p>Delivery attempts: '+data.delivery.attempts+' of 3 · updated '+esc(data.delivery.updatedAt)+(data.delivery.errorKind?' · '+esc(data.delivery.errorKind):'')+'</p>';
     if(!data.correction&&invoice.status==='approved')content+=review.booking.synthetic?'<p>Synthetic approvals cannot be issued.</p>':invoice.snapshot.deliveryRequested&&!data.sendEnabled?'<p>Customer WhatsApp delivery is disabled. The approved delivery intent is saved; it can continue after sending is authorized.</p>':data.issuanceEnabled?form('issue',invoice.id,check('confirmed',invoice.snapshot.deliveryRequested?'Continue the approved issuance and WhatsApp delivery using the frozen snapshot and recorded consent.':'Issue the PDF from this approved snapshot and securely configured payment details.',true),invoice.snapshot.deliveryRequested?'Continue approved delivery':'Issue invoice PDF'):'<p>Invoice issuance is disabled.</p>';
     else if(invoice.status==='issued')content+=`<p><a href="/staff/invoices/pdf?id=${encodeURIComponent(invoice.id)}">Download issued PDF</a></p>`;
     if(!data.correction&&invoice.status==='issued'){
-      if(!invoice.snapshot.consent)content+='<p>No invoice PDF WhatsApp consent is recorded. Customer delivery is blocked.</p>';
-      else{
+      if(!invoice.snapshot.consent){
+        if(data.sendEnabled)content+='<p>No invoice PDF WhatsApp consent is recorded. Customer delivery is blocked.</p>';
+      }else{
         content+='<p>Invoice PDF consent recorded '+esc(invoice.snapshot.consent.consentedAt)+' · WhatsApp number ending '+esc(invoice.snapshot.consent.phone.slice(-4))+'.</p>';
         if(!data.sendEnabled)content+='<p>Customer WhatsApp delivery is disabled.</p>';
         else if(!deliveryStatus||deliveryStatus==='queued')content+=form('send',invoice.id,check('confirmed','Send this issued invoice PDF to the explicitly consenting recipient.',true),deliveryStatus==='queued'?'Resume queued delivery':'Send approved invoice');

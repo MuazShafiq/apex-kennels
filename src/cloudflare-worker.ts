@@ -53,6 +53,7 @@ export type WorkerEnv = {
   STAFF_ALLOWED_EMAILS?: string;
   APEX_PUBLIC_BOOKING_ENABLED?: string;
   APEX_RATE_CARDS_ENABLED?: string;
+  APEX_BUSINESS_SETTINGS_OWNER_EMAIL?: string;
   APEX_STAFF_DRAFTS_ENABLED?: string;
   GEOAPIFY_API_KEY?:string;
   APEX_FIXED_ROUTE_VERIFICATION?:string;
@@ -251,8 +252,9 @@ export async function handleWorkerRequest(
     if(path==='/staff/studio'||path.startsWith('/staff/studio/')){
       return (await handleStaffStudio(request,env,{email},staff.studio))??json({error:'Not found'},404);
     }
-    const owner=!!env.APEX_INVOICE_OWNER_EMAIL&&email===env.APEX_INVOICE_OWNER_EMAIL.trim().toLowerCase();
-    const recent=owner&&request.method==='POST'&&email===await verifiedAccessEmail(
+    const owner=email===env.APEX_BUSINESS_SETTINGS_OWNER_EMAIL?.trim().toLowerCase();
+    const requiresRecent=request.method==='POST'||path==='/staff/settings/payment-verification';
+    const recent=owner&&requiresRecent&&email===await verifiedAccessEmail(
       request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
     return handleBusinessSettings(request,env.DATABASE_URL,email,owner,recent,approvalConfig(env),limitedJson,staff.businessSettings);
   }

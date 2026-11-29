@@ -16,7 +16,8 @@ const current:RateCard={
 };
 const env:WorkerEnv={
   DATABASE_URL:databaseUrl,STAFF_ACCESS_AUD:'apex-staff-fixture-audience',
-  STAFF_ALLOWED_EMAILS:owner+','+staff,APEX_INVOICE_OWNER_EMAIL:owner,APEX_RATE_CARDS_ENABLED:'true',
+  STAFF_ALLOWED_EMAILS:owner+','+staff,APEX_BUSINESS_SETTINGS_OWNER_EMAIL:owner,
+  APEX_INVOICE_OWNER_EMAIL:staff,APEX_RATE_CARDS_ENABLED:'true',
 };
 const read=async()=>({now:new Date('2026-11-28T09:00:00Z'),current,cards:[current],
   impact:{issued:3,saved:2,open:1},highestReservedNumber:413});
@@ -46,6 +47,9 @@ test('staff tools require the signed staff lane and have a separate feature gate
   assert.match(html,/aria-current="page">Business settings/);
   const staffMutation=await handleWorkerRequest(new Request(api,{method:'POST'}),env,undefined,options);
   assert.equal(staffMutation.status,403);
+  const request=new Request(origin+'/staff/settings',{headers:{'Cf-Access-Jwt-Assertion':'fixture-session'}});
+  const ownerPage=await handleWorkerRequest(request,env,undefined,{...options,context:context(owner)});
+  assert.match(await ownerPage.text(),/id="publish"/);
   const studio=await handleWorkerRequest(new Request(origin+'/staff/studio'),env,undefined,{context:context(staff)});
   assert.equal(studio.status,200);
   assert.match(await studio.text(),/id="stay-log-studio"/);

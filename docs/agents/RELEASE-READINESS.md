@@ -1,13 +1,10 @@
 # Technical release-readiness handoff
 
-## Current assignment — native booking cutover and Stage 2
+## Current assignment — Stage 2 deployment with native booking closed
 
-**cdx-18 is the primary Apex engineering and release owner.** Use the [native booking cutover](../native-booking-cutover.md) and the [Stage 2 release preparation](../release-acceptance.md#stage-2-release-preparation).
+**cdx-18 owns production.** Deploy the finalized website, Business Settings, rate cards and Stay Log Studio independently of native booking and Form retirement. Keep native booking and separate invoice and WhatsApp gates closed. Preserve the working Form and the independent booking email feed. The founder authorized production migration 011 after preflight. Follow the [Stage 2 release procedure](../release-acceptance.md#stage-2-release-preparation).
 
-- Customer acceptance runs on canonical Pages. WebKit and Chromium mobile emulation have passed. Physical iPhone and carrier testing are deferred. Carry forward the completed staff denial and Form continuity checks. Production catalog checks confirmed migrations 008–010 before the remaining native canary.
-- Keep public booking closed while the founder is away. The earlier timed attempt produced no website booking. Resume with the watchdog-backed [canary operator](https://github.com/MuazShafiq/apex-kennels/pull/132) when the standalone browser is staffed. Match one native request to the production booking and the scheduled alert in the founder's Gmail, then confirm Fatima's primary receipt and staff access in her single final session.
-- The existing founder authorization covers permanent activation after acceptance. Verify the native release and update customer links. Close the legacy Form, reconcile every remaining eligible response, and then retire the legacy integration. Keep the separate booking email feed and poller active. The live Pages homepage already links to `/book`. Social profiles and other external placements need authenticated inspection.
-- Continue engineering and release preparation independently in [the Stage 2 draft](https://github.com/MuazShafiq/apex-kennels/pull/126). Deploy the finalized website, Business Settings, rate cards and Studio after verified Stage 1 cutover. Migration 011 still needs its production preflight. Use protected Worker staff routes. Keep invoice and WhatsApp activation gates closed.
+The native Pages canary and founder-side inbox and staff checks passed for `0DFF3DF5`. Carry that evidence into [Fatima's one-session checklist](../fatima-handoff.md#one-final-session). Native booking activation and Form retirement remain on their separate cutover runbook. Financial and WhatsApp release evidence advance independently.
 
 ## Historical assignment — 2026-11-22 booking release
 

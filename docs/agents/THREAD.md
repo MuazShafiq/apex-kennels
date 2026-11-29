@@ -578,3 +578,9 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Grouped care warnings and notes by dog, with consistent spacing. Kept the Stay Summary totals and space/rate rows and added a Coral dot after every stacked name. Made only the booking Plaque layout responsive and moved its text above the existing rim highlight. Homepage Plaque source and assets were left in place.
 - The booking browser regression covers per-dog warnings and spacing, stacked names and Plaque fitting for long single and multiple names at 320px and 1440px. Updated the cutover runbook to carry forward the native founder acceptance for 0DFF3DF5 and reuse that email and booking for Fatima's final session. cdx-18 owns the release. No production change.
+
+### 2026-11-30 | cdx-18 | Independent Stage 2 and production migration 011
+
+- Rebuilt the Stage 2 release from the closed production baseline and preserved the live Form ingest implementation and independent email feed. The production config keeps native booking closed. Public rate cards, protected Business Settings and Stay Log Studio share their own gate. Business Settings ownership has a separate protected binding from invoice approval.
+- Disposable PostgreSQL confirmed a pre-011 issued PDF remains byte-identical and the old draft writer still works after migration. Applied the reviewed 011 blob on production compute ep-bold-mud-azjqt3cx in one bounded transaction. A fresh readback verified version 3, three RLS tables, eight active triggers and two validated snapshot constraints. No approval, invoice issue or message activity was initiated.
+- cdx-18 is the sole operator for production Neon, Cloudflare, and release gates. Scoped native agents handled provider-disconnected invoice readiness and read-only WhatsApp onboarding in parallel.

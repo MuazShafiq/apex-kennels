@@ -41,18 +41,35 @@ const effective = async at => (await db.query(`
 
 try {
   const files = ['schema.sql', ...[
-    '003_invoice_draft_reviews', '004_invoice_approval', '011_rate_cards',
+    '003_invoice_draft_reviews', '004_invoice_approval',
   ].map(name => 'migrations/' + name + '.sql')];
   for (const file of files) await db.query(await readFile(new URL('../db/' + file, import.meta.url), 'utf8'));
   const customer = randomUUID();
   const booking = randomUUID();
   const frozenBooking = randomUUID();
+  const legacyBooking = randomUUID();
   await db.query('INSERT INTO public.customers(id,full_name,phone) VALUES ($1,$2,$3)',
     [customer,'SYNTHETIC Rate Card Fixture','0000000000']);
-  for (const id of [booking,frozenBooking]) {
+  for (const id of [booking,frozenBooking,legacyBooking]) {
     await db.query("INSERT INTO public.booking_requests(id,customer_id,source,start_date,end_date) VALUES ($1,$2,'staff','2026-12-01','2026-12-03')",
       [id,customer]);
   }
+  const legacySnapshot={quote:{totalPkr:7500}};
+  const art = await readFile(new URL('../public/invoice/branded-artwork.pdf',import.meta.url));
+  const legacyPdf=Buffer.from(art);
+  const legacyHash=createHash('sha256').update(legacyPdf).digest('hex');
+  await db.query('INSERT INTO public.invoice_draft_reviews(booking_id,snapshot,updated_by) VALUES ($1,$2,$3)',
+    [legacyBooking,legacySnapshot,actor]);
+  await db.query("INSERT INTO public.approved_invoices(booking_id,invoice_number,snapshot,status,issued_at,pdf_bytes,pdf_sha256) VALUES ($1,'0002',$2,'issued',clock_timestamp(),$3,$4)",
+    [legacyBooking,{review:legacySnapshot},legacyPdf,legacyHash]);
+  await db.query(await readFile(new URL('../db/migrations/011_rate_cards.sql',import.meta.url),'utf8'));
+  const legacyIssued=(await db.query('SELECT snapshot,pdf_bytes,pdf_sha256,rate_card_version,pricing_snapshot FROM public.approved_invoices WHERE booking_id=$1',[legacyBooking])).rows[0];
+  assert.deepEqual(legacyIssued,{snapshot:{review:legacySnapshot},pdf_bytes:legacyPdf,pdf_sha256:legacyHash,rate_card_version:null,pricing_snapshot:null});
+  const oldWriter=await db.query('UPDATE public.invoice_draft_reviews SET snapshot=$2, revision=revision+1 WHERE booking_id=$1 RETURNING snapshot,rate_card_version,pricing_snapshot',
+    [legacyBooking,legacySnapshot]);
+  assert.deepEqual(oldWriter.rows,[{snapshot:legacySnapshot,rate_card_version:null,pricing_snapshot:null}]);
+  assert.equal((await db.query('SELECT 1 FROM public.invoice_rate_revisions WHERE booking_id=$1',[legacyBooking])).rowCount,0);
+  console.log('PASS migration preserves historical issued bytes and accepts the pre-011 draft writer');
   const example = {
     bookingId:booking,customerName:'SYNTHETIC Rate Card Fixture',petNames:'Fixture Dog',petCount:1,
     startDate:'2026-12-01',endDate:'2026-12-03',status:'requested',cameraCageRequested:false,transportRequested:false,synthetic:true,
@@ -73,7 +90,6 @@ try {
   await saveReviewDraft(connection,frozen,0,actor,factory);
   // Exercise the actual approved-row freeze and stored artifact readback. The
   // fixture stores only a conspicuously nonpayable synthetic review PDF.
-  const art = await readFile(new URL('../public/invoice/branded-artwork.pdf',import.meta.url));
   const pdf = Buffer.from(await renderBrandedStaffPdf(frozen,'2026-11-28',art));
   const hash = createHash('sha256').update(pdf).digest('hex');
   await db.query("INSERT INTO public.approved_invoices(booking_id,invoice_number,snapshot,status,issued_at,pdf_bytes,pdf_sha256) VALUES ($1,'0001',$2,'issued',clock_timestamp(),$3,$4)",

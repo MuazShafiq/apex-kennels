@@ -22,6 +22,7 @@ import {makeReviewSnapshot,saveReviewDraft,loadSavedReview,DraftSaveError,type R
 import {type OwnerAlertIntent,validateOwnerAlertConfig,isSyntheticAlertBooking} from './owner-booking-alerts.ts';
 import {dispatchOwnerAlert,sweepOwnerAlerts} from './owner-alert-store.ts';
 import {ownerAlertRoute,ownerAlertConfig,type OwnerAlertDeps} from './owner-alert-routes.ts';
+import {emailFeedRoute,EMAIL_FEED_PATH,type EmailFeedStore} from './owner-email-feed.ts';
 import {isTransportServiceLocation} from './transport-service-area.ts';
 import { IntakeError, parseIntake, type IntakeRequest } from './intake.ts';
 import {parsePublicBookingEnvelope,verifyBookingChallenge} from './public-booking.ts';
@@ -59,6 +60,8 @@ export type WorkerEnv = {
   TURNSTILE_SECRET_KEY?: string;
   ASSETS?: {fetch(request:Request):Promise<Response>};
   WHATSAPP_ALERTS_ENABLED?: string;
+  APEX_OWNER_EMAIL_FEED_ENABLED?: string;
+  OWNER_EMAIL_FEED_SECRET?: string;
   WHATSAPP_OWNER_EMAIL?:string;
   WHATSAPP_OWNER_CONSENT_AT?:string;
   WHATSAPP_OWNER_CONSENT_EVIDENCE?:string;
@@ -84,6 +87,7 @@ export type StaffOptions = {context?: StaffContext; list?: StaffList; draft?:Sta
   readRateCard?:typeof readEffectiveRateCard;
   businessSettings?:BusinessSettingsDeps;
   studio?:StudioDependencies;
+  emailFeed?:EmailFeedStore;
 };
 
 async function authorizedStaff(env: WorkerEnv, context: StaffContext|undefined, request:Request): Promise<string|null> {
@@ -368,6 +372,7 @@ export async function handleWorkerRequest(
       },200,headers);
     }catch{return json({error:'Rates unavailable'},503);}
   }
+  if(path===EMAIL_FEED_PATH)return emailFeedRoute(request,env,staff.emailFeed);
   if(path==='/api/book/config'){
     if(request.method!=='GET')return json({error:'Method not allowed'},405,{Allow:'GET'});
     const enabled=env.APEX_PUBLIC_BOOKING_ENABLED==='true' && !!env.DATABASE_URL &&

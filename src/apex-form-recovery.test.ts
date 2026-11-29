@@ -33,27 +33,47 @@ function harness(fixtures:Fixture[],live=true){
     getId:()=>f.id,
     getTimestamp:()=>new Date(f.ms)
   }));
-  const triggers:{getHandlerFunction:()=>string;getEventType:()=>string;getTriggerSource:()=>string}[]=[];
+  const triggers:{getHandlerFunction:()=>string;getEventType:()=>string;getTriggerSource:()=>string;getTriggerSourceId?:()=>string}[]=[];
+  let accepting=true;
+  let closedMessage='';
+  let nativeLive=false;
+  const form={
+    getId:()=> 'fixture-form',
+    getResponses:(after:Date)=>responses.filter(r=>r.getTimestamp().getTime()>after.getTime()).reverse(),
+    setAcceptingResponses:(value:boolean)=>{accepting=value;},
+    isAcceptingResponses:()=>accepting,
+    setCustomClosedFormMessage:(value:string)=>{closedMessage=value;},
+    getCustomClosedFormMessage:()=>closedMessage,
+  };
   const sandbox:Record<string,unknown>={
     PropertiesService:{getScriptProperties:()=>properties},
-    FormApp:{getActiveForm:()=>({
-      getResponses:(after:Date)=>responses.filter(r=>r.getTimestamp().getTime()>after.getTime()).reverse()
-    })},
+    FormApp:{getActiveForm:()=>form},
+    UrlFetchApp:{fetch:(url:string)=>{
+      assert.equal(url,'https://apexkennels.pages.dev/api/book/config');
+      return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({enabled:nativeLive,siteKey:'fixture-key'})};
+    }},
     LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
     Logger:{log:(message:string)=>{logs.push(message);}},
     ScriptApp:{
-      EventType:{CLOCK:'CLOCK'},
-      TriggerSource:{CLOCK:'CLOCK'},
+      EventType:{CLOCK:'CLOCK',ON_FORM_SUBMIT:'ON_FORM_SUBMIT'},
+      TriggerSource:{CLOCK:'CLOCK',FORMS:'FORMS'},
       getProjectTriggers:()=>triggers,
-      newTrigger:(handler:string)=>({
-        timeBased(){return this;},
-        everyHours(hours:number){assert.equal(hours,1);return this;},
-        create(){triggers.push({
-          getHandlerFunction:()=>handler,
-          getEventType:()=> 'CLOCK',
-          getTriggerSource:()=> 'CLOCK'
-        });}
-      })
+      deleteTrigger:(trigger:typeof triggers[number])=>triggers.splice(triggers.indexOf(trigger),1),
+      newTrigger:(handler:string)=>{
+        let formTrigger=false;
+        return {
+          timeBased(){return this;},
+          everyHours(hours:number){assert.equal(hours,1);return this;},
+          forForm(target:typeof form){assert.equal(form,target);formTrigger=true;return this;},
+          onFormSubmit(){return this;},
+          create(){triggers.push({
+            getHandlerFunction:()=>handler,
+            getEventType:()=>formTrigger?'ON_FORM_SUBMIT':'CLOCK',
+            getTriggerSource:()=>formTrigger?'FORMS':'CLOCK',
+            getTriggerSourceId:form.getId,
+          });}
+        };
+      },
     }
   };
   runInNewContext(code,sandbox,{filename:'Code.gs'});
@@ -64,7 +84,8 @@ function harness(fixtures:Fixture[],live=true){
   };
   const call=(name:string)=>{const fn=sandbox[name] as (()=>void)|undefined;assert.ok(fn);fn();};
   return {
-    call,delivered,logs,values,triggers,
+    call,delivered,logs,values,triggers,form,
+    enableNative:()=>{nativeLive=true;},
     reject:(id:string|null)=>{rejected=id;}
   };
 }
@@ -76,6 +97,39 @@ test('recovery never imports a pre-activation response, even when present in For
   h.call('reconcileApexRecentResponses');
   assert.deepEqual(h.delivered,['fresh']);
   assert.equal(JSON.parse(h.values.get('APEX_RECONCILE_CURSOR')??'{}').responseId,'fresh');
+});
+
+test('legacy retirement requires live native bookings, closes before drain and restores the original cursor',()=>{
+  const h=harness([{id:'historic',ms:cutoff-1},{id:'undelivered',ms:cutoff+1000}]);
+  h.call('apexInstallHourlyRecovery');
+  h.triggers.push({
+    getHandlerFunction:()=> 'onApexFormSubmit',
+    getEventType:()=> 'ON_FORM_SUBMIT',
+    getTriggerSource:()=> 'FORMS',
+    getTriggerSourceId:h.form.getId,
+  },{getHandlerFunction:()=> 'unrelated',getEventType:()=> 'CLOCK',getTriggerSource:()=> 'CLOCK'});
+  assert.throws(()=>h.call('apexCloseLegacyFormForCutover'),/Native booking must be live/);
+  assert.equal(h.form.isAcceptingResponses(),true);
+  h.enableNative();
+  assert.throws(()=>h.call('apexDisableRetiredLegacyIntake'),/Close the original Form/);
+  h.call('apexCloseLegacyFormForCutover');
+  assert.equal(h.form.isAcceptingResponses(),false);
+  assert.match(h.form.getCustomClosedFormMessage(),/https:\/\/apexkennels\.pages\.dev\/book/);
+  assert.throws(()=>h.call('apexDisableRetiredLegacyIntake'),/verify the ledger and run again/);
+  assert.deepEqual(h.delivered,['undelivered']);
+  assert.equal(h.triggers.length,3);
+  h.call('apexReconcileClosedLegacyForm');
+  h.call('apexDisableRetiredLegacyIntake');
+  h.call('apexDisableRetiredLegacyIntake');
+  assert.deepEqual(h.triggers.map(t=>t.getHandlerFunction()),['unrelated']);
+  const cursor=h.values.get('APEX_RECONCILE_CURSOR');
+  assert.equal(h.values.get('APEX_INTAKE_ENABLED'),'false');
+  h.call('apexRestoreRetiredLegacyIntake');
+  assert.equal(h.form.isAcceptingResponses(),true);
+  assert.equal(h.values.get('APEX_INTAKE_ENABLED'),'true');
+  assert.equal(h.values.get('APEX_RECONCILE_CURSOR'),cursor);
+  assert.equal(h.values.get('APEX_LIVE_START_AFTER'),activated);
+  assert.equal(h.triggers.length,3);
 });
 
 test('50-per-run recovery resumes at the exact cursor, including tied timestamps',()=>{

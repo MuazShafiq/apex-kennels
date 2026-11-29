@@ -348,6 +348,7 @@ function reconcileApexRecentResponses() {
     });
     Logger.log('APEX RECOVERY: delivered '+processed+
       ' response(s); morePending='+(pending.length>50)+'. No customer data logged.');
+    return {processed:processed,morePending:pending.length>50};
   } finally {
     lock.releaseLock();
   }
@@ -739,4 +740,113 @@ function apexActivateShadowIntake() {
 function apexPauseShadowIntake() {
   apexProperties().setProperty('APEX_INTAKE_ENABLED','false');
   Logger.log('APEX SHADOW INTAKE PAUSED: Google Form and Sheet unaffected; no new webhook deliveries.');
+}
+
+var APEX_NATIVE_BOOKING_URL='https://apexkennels.pages.dev/book';
+var APEX_CLOSED_FORM_MESSAGE='Apex Kennels now accepts booking requests at '+APEX_NATIVE_BOOKING_URL;
+
+function apexRequireNativeBookingLive_() {
+  var response=UrlFetchApp.fetch('https://apexkennels.pages.dev/api/book/config',{
+    muteHttpExceptions:true, followRedirects:false
+  });
+  if(response.getResponseCode()!==200)throw new Error('Could not verify the native booking site');
+  var config=JSON.parse(response.getContentText());
+  if(!config||config.enabled!==true||typeof config.siteKey!=='string'||!config.siteKey.trim()){
+    throw new Error('Native booking must be live before legacy retirement');
+  }
+}
+
+function apexLegacyForm_() {
+  var form=FormApp.getActiveForm();
+  if(!form)throw new Error('Run from the original Form-bound project');
+  return form;
+}
+
+/** Only after permanent native activation and verified live booking. */
+function apexCloseLegacyFormForCutover() {
+  apexRequireNativeBookingLive_();
+  if(!apexConfig())throw new Error('Legacy intake must remain active for final reconciliation');
+  var form=apexLegacyForm_();
+  form.setCustomClosedFormMessage(APEX_CLOSED_FORM_MESSAGE);
+  form.setAcceptingResponses(false);
+  apexRequireClosedLegacyForm_();
+  Logger.log('APEX CUTOVER: legacy Form closed with the native booking link. Intake and recovery remain active.');
+}
+
+function apexRequireClosedLegacyForm_() {
+  var form=apexLegacyForm_();
+  if(form.isAcceptingResponses()||form.getCustomClosedFormMessage()!==APEX_CLOSED_FORM_MESSAGE){
+    throw new Error('Close the original Form with the native booking message first');
+  }
+  return form;
+}
+
+/** Repeat until a run reports zero deliveries and no pending responses. */
+function apexReconcileClosedLegacyForm() {
+  apexRequireNativeBookingLive_();
+  apexRequireClosedLegacyForm_();
+  return reconcileApexRecentResponses();
+}
+
+function apexLegacyTriggers_(form) {
+  var grouped={onApexFormSubmit:[],apexHourlyRecovery:[]};
+  ScriptApp.getProjectTriggers().forEach(function(trigger){
+    var handler=trigger.getHandlerFunction();
+    if(handler==='onApexFormSubmit'){
+      if(trigger.getEventType()!==ScriptApp.EventType.ON_FORM_SUBMIT||
+         trigger.getTriggerSource()!==ScriptApp.TriggerSource.FORMS||
+         trigger.getTriggerSourceId()!==form.getId())throw new Error('Unexpected legacy submit trigger');
+      grouped.onApexFormSubmit.push(trigger);
+    }else if(handler==='apexHourlyRecovery'){
+      if(trigger.getEventType()!==ScriptApp.EventType.CLOCK||
+         trigger.getTriggerSource()!==ScriptApp.TriggerSource.CLOCK)throw new Error('Unexpected recovery trigger');
+      grouped.apexHourlyRecovery.push(trigger);
+    }
+  });
+  return grouped;
+}
+
+/** After private Form-to-Neon reconciliation readback, stop only the legacy triggers. */
+function apexDisableRetiredLegacyIntake() {
+  apexRequireNativeBookingLive_();
+  var form=apexRequireClosedLegacyForm_();
+  var props=apexProperties();
+  if(props.getProperty('APEX_LEGACY_RETIRED')!=='true'){
+    var result=reconcileApexRecentResponses();
+    if(result.processed||result.morePending){
+      throw new Error('Final drain delivered additional responses; verify the ledger and run again');
+    }
+  }
+  var grouped=apexLegacyTriggers_(form);
+  props.setProperties({APEX_INTAKE_ENABLED:'false',APEX_LEGACY_RETIRED:'true'});
+  grouped.onApexFormSubmit.concat(grouped.apexHourlyRecovery).forEach(function(trigger){
+    ScriptApp.deleteTrigger(trigger);
+  });
+  var remaining=apexLegacyTriggers_(form);
+  if(remaining.onApexFormSubmit.length||remaining.apexHourlyRecovery.length){
+    throw new Error('Legacy trigger readback found remaining triggers');
+  }
+  Logger.log('APEX CUTOVER: legacy trigger deletion verified; Form and booking history preserved.');
+}
+
+/** Rollback before credential removal, or after the operator restores both credentials. */
+function apexRestoreRetiredLegacyIntake() {
+  var form=apexLegacyForm_();
+  var props=apexProperties();
+  if(props.getProperty('APEX_LEGACY_RETIRED')!=='true'||
+     props.getProperty('APEX_OWNER_APPROVED_LIVE')!=='true'){
+    throw new Error('Retired owner-approved legacy intake is required for restoration');
+  }
+  apexProductionWebhookConfig();
+  var grouped=apexLegacyTriggers_(form);
+  if(grouped.onApexFormSubmit.length>1||grouped.apexHourlyRecovery.length>1){
+    throw new Error('Resolve duplicate legacy triggers before rollback');
+  }
+  if(!grouped.onApexFormSubmit.length)ScriptApp.newTrigger('onApexFormSubmit').forForm(form).onFormSubmit().create();
+  if(!grouped.apexHourlyRecovery.length)ScriptApp.newTrigger('apexHourlyRecovery').timeBased().everyHours(1).create();
+  props.setProperty('APEX_INTAKE_ENABLED','true');
+  form.setAcceptingResponses(true);
+  if(!form.isAcceptingResponses())throw new Error('Legacy Form did not reopen');
+  props.deleteProperty('APEX_LEGACY_RETIRED');
+  Logger.log('APEX CUTOVER: legacy intake restored with the original window and cursor.');
 }

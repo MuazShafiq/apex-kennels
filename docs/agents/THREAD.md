@@ -570,6 +570,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Heading-only correction merged at 6165ae5. Live canonical Pages passed WebKit at 320px and Chromium desktop. Names were stacked in the existing heading with the original Space/Rate rows and subtotal. Background operation prepared inactive booking-only candidate eaf879f7-821a-4f37-b34c-030cd1151a02 and rehearsed closure on serving baseline 86d3ff5a-e64b-4df3-8713-671e511e81d9. No second temporary activation while the founder is away.
 - Stage 2 carries the corrected summary and independently passed WebKit/Chromium homepage-to-booking navigation through the real local Pages and Worker handlers with a synthetic versioned rate. The current rate payload carried only public price fields. Pages returned 404 for Business Settings, Studio, email feed and legacy intake. No provider calls or production data writes.
 - Production Neon catalog read on br-dry-lab-azyb3ewl verified migration 011 objects and the invoice rate-version column are absent. The Stage 2 file matches the rehearsed Git blob. Added the Stage 2 deployment and rollback sequence to release acceptance. cdx-18 owns the bounded native canary when coordination resumes.
+
 ### 2026-11-29 | cdx-18 | Post-cutover legacy endpoint retirement draft
 
 - Prepared a separate retirement branch from 6165ae5. Removes the legacy /api/ingest route and deployment-time intake token provisioning, while preserving native booking, the independent email feed, existing records and the existing archive/rollback path. Closed and live smoke scripts assert 404 for the retired route.
@@ -580,3 +581,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - The retirement draft now checks every eligible Form response from the original live activation cutoff with a separate final cursor. Each authenticated intake 200 or 201 advances the cursor. Conflicts and failed delivery stop the batch for private investigation. Normal scheduled recovery keeps its original cursor for rollback. Triggers remain enabled until a final recheck finds zero pending responses.
 - The isolated fixture demonstrated a missing response before the recurring recovery cursor, an interruption among equal-timestamp responses, idempotent readback of existing records and exclusion of pre-activation history. All 366 tests, typecheck, Form syntax and Worker dry-run passed. No production Form test, message, deployment or activation. cdx-18 owns the coordinated native canary.
+
+### 2026-11-29 | cdx-18 | Current native and Stage 2 handoff
+
+- Updated the current release brief to carry forward completed acceptance, the canonical Pages canary sequence, existing cutover authority and the independent Stage 2 preparation. The founder Gmail search did not return a message containing the prepared native marker. The serving Pages homepage already points all booking links to the canonical booking path. No production change or staff contact. cdx-18 owns the next canary window and release.

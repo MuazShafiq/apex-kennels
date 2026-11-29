@@ -1,5 +1,5 @@
 import { validPublicCard } from '/site/v106/current-rates.js';
-import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
+import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
 (function(){
   'use strict';
@@ -311,8 +311,8 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   const dogBody=$('#booking-step-2');
   const careBody=$('#booking-step-4');
   const dogGrid=$('.grid',dogBody);
-  const careTraits=$('.traits',careBody);
-  const careGrid=$('.grid',careBody);
+  const primaryCare=$('.dog-care',careBody);
+  const primaryCareHeading=$('h3',primaryCare);
   const cageField=$('[data-f="cameraCageRequested"]');
   const addDog=document.createElement('button');
   addDog.type='button';
@@ -322,8 +322,8 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
 
   function cloneDogFields(template,prefix){
     const clone=template.cloneNode(true);
-    for(const node of [clone,...$$('[id], [for], [name], [data-f], [aria-describedby]',clone)]){
-      for(const attr of ['id','for','name','data-f','aria-describedby']){
+    for(const node of [clone,...$$('[id], [for], [name], [data-f], [aria-describedby], [aria-labelledby]',clone)]){
+      for(const attr of ['id','for','name','data-f','aria-describedby','aria-labelledby']){
         if(node.hasAttribute(attr))node.setAttribute(attr,node.getAttribute(attr).split(/\s+/).map(value=>prefix+value).join(' '));
       }
     }
@@ -341,6 +341,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   }
 
   function refreshDogs(data=new FormData(form)){
+    primaryCareHeading.textContent=field(data,'petName')||'Dog 1';
     extraDogs.forEach(({prefix,heading,careHeading},index)=>{
       heading.textContent='Dog '+(index+2);
       careHeading.textContent=field(data,prefix+'petName')||heading.textContent;
@@ -352,10 +353,10 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     if(extraDogs.length>=3)return;
     const prefix='dog'+(++dogSequence)+'-';
     const identity=document.createElement('section');
-    const care=document.createElement('section');
-    identity.className=care.className='extra-dog';
+    const care=cloneDogFields(primaryCare,prefix);
+    identity.className='extra-dog';
     const heading=document.createElement('h3');
-    const careHeading=document.createElement('h3');
+    const careHeading=$('h3',care);
     const remove=document.createElement('button');
     remove.type='button';
     remove.className='back';
@@ -363,7 +364,6 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     const grid=cloneDogFields(dogGrid,prefix);
     grid.append(cloneDogFields(cageField,prefix));
     identity.append(heading,grid,remove);
-    care.append(careHeading,cloneDogFields(careTraits,prefix),cloneDogFields(careGrid,prefix));
     dogBody.insertBefore(identity,addDog);
     careBody.insertBefore(care,$('.nav-row',careBody));
     const dog={prefix,identity,care,heading,careHeading};
@@ -532,11 +532,19 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     }
     $('[data-rate-note]').hidden=!!rates;
     const ticketName=$('[data-tk-name]');
-    const nameLines=(names.length?names:['Your dog']).flatMap((name,index)=>
-      index?[document.createElement('br'),name]:[name]
-    );
+    const nameLines=(names.length?names:['Your dog']).flatMap((name,index)=>{
+      const lastCharacter=name.match(/\P{M}\p{M}*$/u)?.[0]||name;
+      const ending=document.createElement('span');
+      ending.className='tk-name-ending';
+      const dot=document.createElement('span');
+      dot.className='pt';
+      dot.textContent='.';
+      ending.append(lastCharacter,dot);
+      const line=[name.slice(0,-lastCharacter.length),ending];
+      return index?[document.createElement('br'),...line]:line;
+    });
     ticketName.classList.toggle('empty',!names.length);
-    ticketName.replaceChildren(...nameLines,$('.pt',ticketName));
+    ticketName.replaceChildren(...nameLines);
     $('[data-tk-dates]').textContent=s.dates||'Dates not set';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
@@ -560,13 +568,15 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       const vaccination=field(data,prefix+'vaccinationStatus');
       $('[data-vacc-note]',identity).hidden=!(vaccination==='Partially vaccinated'||vaccination==='None'||field(data,prefix+'distemperHistory')==='Yes');
     }
-    const careNotes=$$('.trait[data-detail]').filter(trait=>{
-      const yes=$('input:checked',trait)?.value==='Yes';
-      trait.classList.toggle('yes',yes);
-      return yes;
-    }).map(trait=>trait.dataset.detail);
-    $('[data-yes-note]').hidden=!careNotes.length;
-    $('[data-yes-list]').textContent=careNotes.join(', ');
+    for(const care of $$('.dog-care',careBody)){
+      const careNotes=$$('.trait[data-detail]',care).filter(trait=>{
+        const yes=$('input:checked',trait)?.value==='Yes';
+        trait.classList.toggle('yes',yes);
+        return yes;
+      }).map(trait=>trait.dataset.detail);
+      $('[data-yes-note]',care).hidden=!careNotes.length;
+      $('[data-yes-list]',care).textContent=careNotes.join(', ');
+    }
   }
 
   // Keep all five sections in the real form so edits are retained between steps.
@@ -769,12 +779,17 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       '#reference':reference
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
-    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)].join(', ');
-    $('[data-np-name]',plaque).textContent=names;
+    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
+    plaque.classList.toggle('pq-multiple',names.length>1);
+    $('[data-np-name]',plaque).replaceChildren(...names.map(name=>{
+      const engraving=document.createElement('span');
+      engraving.className='np-n';
+      engraving.textContent=name.toLocaleUpperCase();
+      return engraving;
+    }));
     formView.hidden=true;
     complete.hidden=false;
     document.body.classList.add('sent');
-    setPlaqueName(plaque,names);
     complete.focus({preventScroll:true});
     complete.scrollIntoView({block:'start'});
   }

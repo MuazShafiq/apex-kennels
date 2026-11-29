@@ -9,10 +9,6 @@
     <link rel="icon" href="/site/v106/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/site/v106/common.css" />
     <link rel="stylesheet" href="/book/styles.css" />
-    <script
-      src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-      defer
-    ></script>
     <script type="module" src="/book/app.js"></script>
   </head>
   <body class="bk">
@@ -1494,6 +1490,9 @@
                     ><b>Online requests are currently unavailable.</b></span
                   >
                 </p>
+                <button type="button" class="back" data-security-retry hidden>
+                  Retry booking check
+                </button>
                 <p id="message" class="sum-err" role="alert" hidden></p>
               </div>
             </section>

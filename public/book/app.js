@@ -854,29 +854,82 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   });
 
   const turnstile=document.getElementById('turnstile');
+  const availability=$('[data-booking-availability]',preview);
+  const retrySecurity=$('[data-security-retry]');
+
+  function loadTurnstile(){
+    if(typeof window.turnstile?.render==='function')return Promise.resolve(window.turnstile);
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      function unavailable(){
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error('Security script unavailable'));
+      }
+      const timer=setTimeout(unavailable,12000);
+      script.onerror=unavailable;
+      script.onload=()=>{
+        if(typeof window.turnstile?.render!=='function'){unavailable();return;}
+        clearTimeout(timer);
+        resolve(window.turnstile);
+      };
+      document.head.append(script);
+    });
+  }
+
+  function bookingCheckFailed(text){
+    challenge=null;
+    submit.disabled=true;
+    submit.setAttribute('aria-describedby','preview');
+    turnstile.hidden=true;
+    availability.textContent=text;
+    preview.hidden=false;
+    retrySecurity.hidden=false;
+    retrySecurity.disabled=false;
+  }
+
+  async function checkBookingAvailability(){
+    retrySecurity.disabled=true;
+    let config;
+    try{
+      const response=await fetch('/api/book/config',{credentials:'omit',cache:'no-store'});
+      if(!response.ok)throw new Error('Booking config unavailable');
+      config=await response.json();
+    }catch{
+      bookingCheckFailed('Could not check booking availability. Try again.');
+      return;
+    }
+    if(config?.enabled===false){
+      availability.textContent='Online requests are currently unavailable.';
+      retrySecurity.hidden=true;
+      return;
+    }
+    if(config?.enabled!==true||typeof config.siteKey!=='string'||!config.siteKey.trim()){
+      bookingCheckFailed('Could not check booking availability. Try again.');
+      return;
+    }
+    try{
+      const widget=await loadTurnstile();
+      if(turnstileId!==null)widget.remove(turnstileId);
+      turnstile.hidden=false;
+      preview.hidden=true;
+      retrySecurity.hidden=true;
+      turnstileId=widget.render(turnstile,{
+        sitekey:config.siteKey.trim(),
+        action:'apex-booking',
+        callback(token){challenge=token;submit.disabled=sending||formView.hidden;},
+        'expired-callback'(){challenge=null;submit.disabled=true;},
+        'error-callback'(){bookingCheckFailed('The security check could not load. Try again.');}
+      });
+      if(retrySecurity.hidden)submit.removeAttribute('aria-describedby');
+    }catch{
+      bookingCheckFailed('The security check could not load. Try again.');
+    }
+  }
+
+  retrySecurity.addEventListener('click',checkBookingAvailability);
   displayTransport();
   renderSteps();
-  fetch('/api/book/config',{credentials:'omit',cache:'no-store'}).then(response=>{
-    if(!response.ok)throw new Error('Not available');
-    return response.json();
-  }).then(config=>{
-    if(config.enabled!==true||typeof config.siteKey!=='string')return;
-    if(!window.turnstile)throw new Error('Security check unavailable');
-    turnstile.hidden=false;
-    turnstileId=window.turnstile.render(turnstile,{
-      sitekey:config.siteKey,
-      action:'apex-booking',
-      callback(token){challenge=token;submit.disabled=sending||formView.hidden;},
-      'expired-callback'(){challenge=null;submit.disabled=true;},
-      'error-callback'(){
-        challenge=null;submit.disabled=true;
-        showMessage('The security check could not load. Reload and try again.');
-      }
-    });
-    preview.hidden=true;
-    submit.removeAttribute('aria-describedby');
-  }).catch(()=>{
-    turnstile.hidden=true;
-    $('[data-booking-availability]',preview).textContent='Online requests are temporarily unavailable.';
-  });
+  checkBookingAvailability();
 })();

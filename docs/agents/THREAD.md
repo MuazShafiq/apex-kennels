@@ -564,3 +564,9 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
 - Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.
+
+### 2026-11-29 | cdx-18 | Closed preview and Stage 2 release contracts
+
+- Heading-only correction merged at 6165ae5. Live canonical Pages passed WebKit at 320px and Chromium desktop. Names were stacked in the existing heading with the original Space/Rate rows and subtotal. Background operation prepared inactive booking-only candidate eaf879f7-821a-4f37-b34c-030cd1151a02 and rehearsed closure on serving baseline 86d3ff5a-e64b-4df3-8713-671e511e81d9. No second temporary activation while the founder is away.
+- Stage 2 carries the corrected summary and independently passed WebKit/Chromium homepage-to-booking navigation through the real local Pages and Worker handlers with a synthetic versioned rate. The current rate payload carried only public price fields. Pages returned 404 for Business Settings, Studio, email feed and legacy intake. No provider calls or production data writes.
+- Production Neon catalog read on br-dry-lab-azyb3ewl verified migration 011 objects and the invoice rate-version column are absent. The Stage 2 file matches the rehearsed Git blob. Added the Stage 2 deployment and rollback sequence to release acceptance. cdx-18 owns the bounded native canary when coordination resumes.

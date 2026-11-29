@@ -145,6 +145,13 @@ try{
   }
   assert.equal(await first.page.locator('[data-tk-tot]').textContent(),'Rs 16,500');
   assert.equal(await first.page.locator('[data-tk-space]').textContent(),'1 standard + 1 camera');
+  await first.page.locator('[data-sum-open]').click();
+  const dogRows=first.page.locator('#mobile-summary [data-tk-dog]');
+  assert.deepEqual(await dogRows.locator('dt').allTextContents(),['APEX SYNTHETIC CANARY DOG','Synthetic Dog Two']);
+  assert.deepEqual(await dogRows.locator('dd span').allTextContents(),['Rs 2,500 per billed day','Rs 3,000 per billed day']);
+  assert.equal(await first.page.locator('#mobile-summary [data-tk-single-dog]:visible').count(),0);
+  assert.equal(await first.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await first.page.locator('[data-sum-close]').click();
   await first.page.locator('[data-next="2"]').click();
   await first.page.locator('#transport-pickup').check();
   await first.page.locator('#transport-dropoff').check();

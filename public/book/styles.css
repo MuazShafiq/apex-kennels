@@ -1717,6 +1717,23 @@ body {
   color: #8fa6b2;
   font-weight: 500;
 }
+.bk .tk-rows [data-tk-dog] dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-weight: 650;
+}
+.bk .tk-rows [data-tk-dog] dd {
+  flex: 0 0 auto;
+  max-width: 52%;
+}
+.bk .tk-rows [data-tk-dog] dd span {
+  display: block;
+  margin-top: 3px;
+  color: #afc2cc;
+  font-size: 12px;
+  font-weight: 500;
+}
 .bk .tk-tot {
   display: flex;
   justify-content: space-between;

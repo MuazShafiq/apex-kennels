@@ -499,3 +499,9 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
 - Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.
+
+### 2026-11-29 | cdx-18 | Post-cutover legacy endpoint retirement draft
+
+- Prepared a separate retirement branch from 6165ae5. Removes the legacy /api/ingest route and deployment-time intake token provisioning, while preserving native booking, the independent email feed, existing records and the existing archive/rollback path. Closed and live smoke scripts assert 404 for the retired route.
+- The Form credential helper requires live native booking, the closed redirect message, disabled legacy settings, zero legacy triggers and a 404 from the retired Worker route. Added synthetic refusal and rollback coverage. Updated the manual closed deployment guard to refuse source config with booking set true.
+- Local typecheck, 365 tests, Wrangler dry-run, 37 monitor/gateway tests, Form syntax and PowerShell deploy fixtures passed. No production deploy, legacy Form test, trigger change, credential change or message. cdx-18 owns the native canary and the post-acceptance retirement order.

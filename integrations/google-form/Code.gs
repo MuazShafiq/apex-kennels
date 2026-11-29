@@ -829,6 +829,27 @@ function apexDisableRetiredLegacyIntake() {
   Logger.log('APEX CUTOVER: legacy trigger deletion verified; Form and booking history preserved.');
 }
 
+/** After the retired Worker version is serving and the legacy route returns 404. */
+function apexRemoveRetiredLegacyIntakeCredential() {
+  apexRequireNativeBookingLive_();
+  var form=apexRequireClosedLegacyForm_();
+  var props=apexProperties();
+  var grouped=apexLegacyTriggers_(form);
+  if(props.getProperty('APEX_LEGACY_RETIRED')!=='true'||
+     props.getProperty('APEX_INTAKE_ENABLED')!=='false'||
+     grouped.onApexFormSubmit.length||grouped.apexHourlyRecovery.length){
+    throw new Error('Disable and verify the legacy intake triggers first');
+  }
+  var response=UrlFetchApp.fetch('https://apex-kennels-api.muaz-shafiq18.workers.dev/api/ingest',{
+    method:'post',contentType:'application/json',payload:'{}',
+    muteHttpExceptions:true,followRedirects:false
+  });
+  if(response.getResponseCode()!==404)throw new Error('The legacy Worker route is still present');
+  props.deleteProperty('APEX_INTAKE_TOKEN');
+  if(props.getProperty('APEX_INTAKE_TOKEN'))throw new Error('Retired Form credential is still present');
+  Logger.log('APEX CUTOVER: retired Form credential removed. Rollback requires a newly provisioned matching credential.');
+}
+
 /** Rollback before credential removal, or after the operator restores both credentials. */
 function apexRestoreRetiredLegacyIntake() {
   var form=apexLegacyForm_();

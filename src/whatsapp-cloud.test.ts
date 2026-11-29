@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizePakistanWhatsappPhone,sendApprovedTemplate,WhatsappError,bookingAlertTemplateValues} from './whatsapp-cloud.ts';
 import {handleWorkerRequest,type WorkerEnv} from './cloudflare-worker.ts';
+import {PERSONALITY_TRAITS} from './boarding-details.ts';
 
 const config={accessToken:'synthetic-access-token-that-is-very-long',
   phoneNumberId:'123456789012345',apiVersion:'v26.0'};
@@ -56,12 +57,19 @@ test('provider rejection or invalid accepted message cannot be described as deli
 
 const origin='https://example.workers.dev';
 const intake={
-  source:'google_form',externalResponseId:'wa-alert-synthetic-test-1',
+  source:'website',externalResponseId:'123e4567-e89b-42d3-a456-426614174000',
   customerName:'Example Owner',phone:'03001234567',petName:'Demo pet',
-  startDate:'2026-12-01',endDate:'2026-12-02'
+  startDate:'2026-12-01',endDate:'2026-12-02',
+  details:{
+    ownerAddress:'Fixture address',emergencyContactPhone:'03000000001',
+    breed:'Mixed',gender:'Female',age:'2 years',vaccinationStatus:'None',distemperHistory:'No',
+    pickupDropoffRequested:false,cameraCageRequested:false,termsAccepted:true,
+    personalityTraits:Object.fromEntries(PERSONALITY_TRAITS.map(trait=>[trait,false])),
+  },
 };
 const intakeEnv:WorkerEnv={
-  DATABASE_URL:'postgres://invalid/synthetic',INTAKE_API_SECRET:'x'.repeat(48),
+  DATABASE_URL:'postgres://invalid/synthetic',APEX_PUBLIC_BOOKING_ENABLED:'true',
+  TURNSTILE_SITE_KEY:'synthetic-site-key',TURNSTILE_SECRET_KEY:'synthetic-secret',
   WHATSAPP_ALERTS_ENABLED:'true',
   WHATSAPP_OWNER_CONSENT_AT:'2026-01-01T00:00:00Z',
   WHATSAPP_OWNER_CONSENT_EVIDENCE:'Synthetic test consent',
@@ -71,17 +79,17 @@ const intakeEnv:WorkerEnv={
   WHATSAPP_OWNER_PHONE:to,
   WHATSAPP_OWNER_ALERT_TEMPLATE:'apex_new_booking'
 };
-const authorized=(payload:unknown)=>new Request(origin+'/api/ingest',{
-  method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(48),'Content-Type':'application/json'},
-  body:JSON.stringify(payload)
+const bookingRequest=(payload:unknown)=>new Request(origin+'/api/book',{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+  body:JSON.stringify({booking:payload,turnstileToken:'synthetic-test-token'})
 });
 
-test('a newly saved Google Form request queues one owner alert without blocking ingestion',async()=>{
+test('a newly saved website request queues one owner alert without blocking booking',async()=>{
   const calls:string[]=[];
   const pending:Promise<unknown>[]=[];
-  const result=await handleWorkerRequest(authorized(intake),intakeEnv,
+  const result=await handleWorkerRequest(bookingRequest(intake),intakeEnv,
     async()=>({bookingId:'123e4567-e89b-42d3-a456-426614174001',created:true,status:'requested'}),{
-      context:{waitUntil:(promise)=>{pending.push(promise);}},
+      verifyChallenge:async()=>true,context:{waitUntil:(promise)=>{pending.push(promise);}},
       ownerAlerts:{dispatchOwnerAlert:async(_,id,config)=>{
         calls.push([config.recipient,config.template,id.slice(0,8).toUpperCase()].join('/'));
       }}
@@ -98,20 +106,20 @@ test('replayed or canary submissions never notify; no config means no API call',
     {input:{...intake,customerName:'APEX CANARY synthetic'},created:true,env:intakeEnv},
     {input:intake,created:true,env:{...intakeEnv,WHATSAPP_ALERTS_ENABLED:'false'}}
   ]){
-    const res=await handleWorkerRequest(authorized(scenario.input),scenario.env,
+    const res=await handleWorkerRequest(bookingRequest(scenario.input),scenario.env,
       async()=>({bookingId:'123e4567-e89b-42d3-a456-426614174001',
         created:scenario.created,status:'requested'}),{
-        ownerAlerts:{dispatchOwnerAlert:async()=>{sent++;}}
+        verifyChallenge:async()=>true,ownerAlerts:{dispatchOwnerAlert:async()=>{sent++;}}
       });
     assert.equal(res.status,scenario.created?201:200);
   }
   assert.equal(sent,0);
 });
 test('WhatsApp network failure cannot roll back an already persisted booking',async()=>{
-  const response=await handleWorkerRequest(authorized(intake),intakeEnv,
+  const response=await handleWorkerRequest(bookingRequest(intake),intakeEnv,
     async()=>({bookingId:'123e4567-e89b-42d3-a456-426614174001',
       created:true,status:'requested'}),{
-      ownerAlerts:{dispatchOwnerAlert:async()=>{throw new WhatsappError(503);}}
+      verifyChallenge:async()=>true,ownerAlerts:{dispatchOwnerAlert:async()=>{throw new WhatsappError(503);}}
     });
   assert.equal(response.status,201);
 });

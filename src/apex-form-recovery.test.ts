@@ -37,6 +37,7 @@ function harness(fixtures:Fixture[],live=true){
   let accepting=true;
   let closedMessage='';
   let nativeLive=false;
+  let legacyStatus=401;
   const form={
     getId:()=> 'fixture-form',
     getResponses:(after:Date)=>responses.filter(r=>r.getTimestamp().getTime()>after.getTime()).reverse(),
@@ -49,6 +50,8 @@ function harness(fixtures:Fixture[],live=true){
     PropertiesService:{getScriptProperties:()=>properties},
     FormApp:{getActiveForm:()=>form},
     UrlFetchApp:{fetch:(url:string)=>{
+      if(url==='https://apex-kennels-api.muaz-shafiq18.workers.dev/api/ingest')
+        return {getResponseCode:()=>legacyStatus};
       assert.equal(url,'https://apexkennels.pages.dev/api/book/config');
       return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({enabled:nativeLive,siteKey:'fixture-key'})};
     }},
@@ -86,6 +89,7 @@ function harness(fixtures:Fixture[],live=true){
   return {
     call,delivered,logs,values,triggers,form,
     enableNative:()=>{nativeLive=true;},
+    removeLegacyRoute:()=>{legacyStatus=404;},
     reject:(id:string|null)=>{rejected=id;}
   };
 }
@@ -130,6 +134,22 @@ test('legacy retirement requires live native bookings, closes before drain and r
   assert.equal(h.values.get('APEX_RECONCILE_CURSOR'),cursor);
   assert.equal(h.values.get('APEX_LIVE_START_AFTER'),activated);
   assert.equal(h.triggers.length,3);
+});
+
+test('legacy credential removal requires closed responses, disabled triggers and a retired route',()=>{
+  const h=harness([]);
+  h.enableNative();
+  h.call('apexCloseLegacyFormForCutover');
+  assert.throws(()=>h.call('apexRemoveRetiredLegacyIntakeCredential'),/Disable and verify/);
+  h.call('apexDisableRetiredLegacyIntake');
+  assert.throws(()=>h.call('apexRemoveRetiredLegacyIntakeCredential'),/route is still present/);
+  assert.ok(h.values.has('APEX_INTAKE_TOKEN'));
+  h.removeLegacyRoute();
+  h.call('apexRemoveRetiredLegacyIntakeCredential');
+  h.call('apexRemoveRetiredLegacyIntakeCredential');
+  assert.equal(h.values.has('APEX_INTAKE_TOKEN'),false);
+  assert.throws(()=>h.call('apexRestoreRetiredLegacyIntake'),/properties incomplete/);
+  assert.equal(h.form.isAcceptingResponses(),false);
 });
 
 test('50-per-run recovery resumes at the exact cursor, including tied timestamps',()=>{

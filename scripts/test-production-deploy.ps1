@@ -14,7 +14,7 @@ $fake=@'
 @echo off
 echo %1 %2>>"%APEX_DEPLOY_FIXTURE_LOG%"
 if "%1"=="secret" (
-  echo [{"name":"DATABASE_URL"},{"name":"INTAKE_API_SECRET"}]
+  echo [{"name":"DATABASE_URL"}]
   exit /b 0
 )
 if "%1"=="deployments" (
@@ -78,12 +78,14 @@ function node {
   }
 }
 try {
-  foreach($mode in @('closed','enabled','unreadable','empty','split-enabled','post-enabled','fail-pre-smoke','fail-post-smoke')){
+  foreach($mode in @('closed','source-open','enabled','unreadable','empty','split-enabled','post-enabled','fail-pre-smoke','fail-post-smoke')){
     $env:APEX_DEPLOY_FIXTURE_MODE=$mode
     $env:APEX_DEPLOY_FIXTURE_STAGE='before-confirmation'
     $env:APEX_WORKER_ORIGIN='https://synthetic-wrong-origin.invalid'
     $global:ApexDeploySmokeCalls=0
     [IO.File]::WriteAllText($fixtureLog,'')
+    $bookingFlag=if($mode -eq 'source-open'){'true'}else{'false'}
+    [IO.File]::WriteAllText((Join-Path $fixtureRoot 'wrangler.jsonc'),('{"vars":{"APEX_PUBLIC_BOOKING_ENABLED":"'+$bookingFlag+'"}}'))
     $failure=$null
     try { & $fixtureScript } catch { $failure=$_.Exception.Message }
     $calls=[IO.File]::ReadAllLines($fixtureLog)

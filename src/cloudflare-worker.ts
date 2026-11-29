@@ -16,7 +16,6 @@ import {preparePinnedTransportDraft} from './transport-quote-from-pins.ts';
 import {APEX_KENNEL_LOCATION,APEX_KENNEL_ACCESS,readFixedRouteVerification} from './apex-location-config.ts';
 import type {RouteResult} from './transport-route.ts';
 import type {PetrolRateResult} from './islamabad-petrol-rate.ts';
-import { timingSafeEqual } from 'node:crypto';
 import {verifiedAccessEmail} from './staff-access-jwt.ts';
 import {makeReviewSnapshot,saveReviewDraft,loadSavedReview,DraftSaveError,type ReviewSnapshot,type SavedReview,type SaveReviewResult} from './staff-saved-review.ts';
 import {type OwnerAlertIntent,validateOwnerAlertConfig,isSyntheticAlertBooking} from './owner-booking-alerts.ts';
@@ -24,7 +23,7 @@ import {dispatchOwnerAlert,sweepOwnerAlerts} from './owner-alert-store.ts';
 import {ownerAlertRoute,ownerAlertConfig,type OwnerAlertDeps} from './owner-alert-routes.ts';
 import {emailFeedRoute,EMAIL_FEED_PATH,type EmailFeedStore} from './owner-email-feed.ts';
 import {isTransportServiceLocation} from './transport-service-area.ts';
-import { IntakeError, parseIntake, type IntakeRequest } from './intake.ts';
+import { IntakeError, type IntakeRequest } from './intake.ts';
 import {parsePublicBookingEnvelope,verifyBookingChallenge} from './public-booking.ts';
 import { persistBookingWithNeon } from './neon-worker-db.ts';
 import type { SavedBooking } from './booking-store.ts';
@@ -47,7 +46,6 @@ export type WorkerEnv = {
   APEX_INVOICE_WEBHOOK_SECRET?:string;
   APEX_INVOICE_WEBHOOK_VERIFY_TOKEN?:string;
   DATABASE_URL?: string;
-  INTAKE_API_SECRET?: string;
   STAFF_ACCESS_AUD?: string;
   STAFF_ACCESS_ISSUER?: string;
   STAFF_ALLOWED_EMAILS?: string;
@@ -187,14 +185,6 @@ async function boundedForm(request:Request):Promise<URLSearchParams>{
   const body=new Uint8Array(total);let offset=0;
   for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}
   return new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(body));
-}
-
-function bearerAuthorized(header: string | null, configuredSecret: string): boolean {
-  if (!header?.startsWith('Bearer ')) return false;
-  const provided = Buffer.from(header.slice(7), 'utf8');
-  const expected = Buffer.from(configuredSecret, 'utf8');
-  return expected.length >= 32 && provided.length === expected.length &&
-    timingSafeEqual(provided, expected);
 }
 
 async function limitedJson(request: Request, limit = 16_384): Promise<unknown> {
@@ -762,32 +752,7 @@ export async function handleWorkerRequest(
         : json({items:rows,limit:50,readOnly:true});
     } catch { return json({error:'Internal server error'},500); }
   }
-  if (path !== '/api/ingest') return json({error:'Not found'}, 404);
-
-  if (request.method !== 'POST') return json({error:'Method not allowed'}, 405, {Allow:'POST'});
-  if (!env.DATABASE_URL || !env.INTAKE_API_SECRET || env.INTAKE_API_SECRET.length < 32) {
-    return json({error:'Service not configured'}, 503);
-  }
-  if (!bearerAuthorized(request.headers.get('authorization'), env.INTAKE_API_SECRET)) {
-    return json({error:'Unauthorized'}, 401);
-  }
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    return json({error:'JSON required'}, 415);
-  }
-
-  try {
-    const input = parseIntake(await limitedJson(request));
-    const saved = await persist(env.DATABASE_URL, input,ownerIntent(env));
-    await notifyOwnerOfNewBooking(env,input,saved,staff);
-    return json(saved, saved.created ? 201 : 200);
-  } catch (error) {
-    if (error instanceof IntakeError) return json({error:error.message}, error.status);
-    if (error instanceof SyntaxError || error instanceof TypeError) {
-      return json({error:'Invalid JSON'}, 400);
-    }
-    // No PII, Postgres errors, credential values or raw user input in public responses.
-    return json({error:'Internal server error'}, 500);
-  }
+  return json({error:'Not found'}, 404);
 }
 
 export default {

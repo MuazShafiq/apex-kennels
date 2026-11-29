@@ -32,6 +32,10 @@ export async function checkBookingCutover(origin,fetcher=fetch){
   const identity=await health.json();
   if(identity.status!=='ok'||identity.service!=='apex-intake')throw new Error('Wrong Worker identity');
   await checkLiveBooking(request,base.origin);
+  const retired=await request('/api/ingest',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+  });
+  if(retired.status!==404)throw new Error('Retired legacy intake did not return 404');
   // Keep security evidence in the live mode without reading staff/customer records.
   for(const path of ['/staff','/staff/booking','/staff/draft','/staff/invoices']){
     const response=await request(path);
@@ -54,5 +58,5 @@ export async function checkBookingCutover(origin,fetcher=fetch){
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   await checkBookingCutover(process.env.APEX_WORKER_ORIGIN||workerOrigin);
-  console.log('PASS live booking config, empty-envelope/origin rejection and private routes (Worker and canonical Pages when in production)');
+  console.log('PASS live booking config, retired legacy intake, empty-envelope/origin rejection and private routes');
 }

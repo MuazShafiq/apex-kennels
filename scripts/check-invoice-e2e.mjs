@@ -179,16 +179,46 @@ try{
   pass('duplicate issue/send POSTs preserve one PDF and one provider action');
 
   const beforeIssueOnly={...effects};
-  reset();
-  await page.goto(origin+'/staff/invoices/review?id='+fixture.snapshot.booking.id);
-  await page.getByLabel('Four-digit invoice number').fill('0103');
-  await confirm();
-  await submit('Approve & issue');
-  assert.equal(invoice.status,'issued');
-  assert.equal(invoice.snapshot.deliveryRequested,false);
-  assert.equal(effects.provider,beforeIssueOnly.provider);
-  assert.equal(effects.queued,beforeIssueOnly.queued);
-  pass('Approve & issue persists the PDF without queuing or calling WhatsApp');
+  const whatsappSettings=['APEX_INVOICE_WHATSAPP_ENABLED','WHATSAPP_ACCESS_TOKEN',
+    'WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_GRAPH_VERSION','APEX_INVOICE_WHATSAPP_TEMPLATE'];
+  const savedWhatsapp=Object.fromEntries(whatsappSettings.map(key=>[key,env[key]]));
+  for(const key of whatsappSettings)delete env[key];
+  try{
+    reset();await goReview();
+    assert.equal(await page.getByLabel('Consenting WhatsApp number').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Approve, issue & send',exact:true}).count(),0);
+    const forbidden=await context.request.post(origin+'/staff/invoices/approve',{headers:{Origin:origin},
+      form:{id:fixture.snapshot.booking.id,revision:'1',invoiceNumber:'0103',confirmed:'true',intent:'issue_and_send'},
+      maxRedirects:0});
+    assert.equal(forbidden.status(),503);
+    assert.deepEqual(effects,beforeIssueOnly);
+    await page.getByLabel('Four-digit invoice number').fill('0103');
+    await confirm();await submit('Approve & issue');
+    assert.equal(invoice.status,'issued');
+    assert.equal(invoice.snapshot.deliveryRequested,false);
+    assert.equal(invoice.snapshot.consent,undefined);
+    assert.equal((await post('send')).status(),503);
+
+    reset();
+    env.APEX_INVOICE_ISSUANCE_ENABLED='false';
+    await goReview();
+    assert.equal(await page.getByRole('button',{name:'Approve & issue',exact:true}).count(),0);
+    await page.getByLabel('Four-digit invoice number').fill('0104');
+    await confirm();await submit('Approve snapshot');
+    assert.equal(invoice.status,'approved');
+    assert.equal((await post('issue')).status(),503);
+    env.APEX_INVOICE_ISSUANCE_ENABLED='true';
+    await page.reload();
+    await confirm();await submit('Issue invoice PDF');
+    assert.equal(invoice.status,'issued');
+    assert.equal(invoice.snapshot.deliveryRequested,false);
+    assert.equal(invoice.snapshot.consent,undefined);
+    assert.deepEqual(effects,{...beforeIssueOnly,approvals:beforeIssueOnly.approvals+2,issues:beforeIssueOnly.issues+2});
+    pass('approval and separate or combined PDF issuance work without WhatsApp configuration, consent or effects');
+  }finally{
+    Object.assign(env,savedWhatsapp);
+    env.APEX_INVOICE_ISSUANCE_ENABLED='true';
+  }
 
   // Simulate interruption AFTER approval but BEFORE issuance, then exercise
   // the actual recovery form against the frozen intent and recorded consent.

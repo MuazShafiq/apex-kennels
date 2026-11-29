@@ -1,6 +1,12 @@
 # Technical release-readiness handoff
 
-## Current assignment — 2026-11-22 booking release
+## Current assignment — Stage 2 deployment with native booking closed
+
+**cdx-18 owns production.** Deploy the finalized website, Business Settings, rate cards and Stay Log Studio independently of native booking and Form retirement. Keep native booking and separate invoice and WhatsApp gates closed. Preserve the working Form and the independent booking email feed. The founder authorized production migration 011 after preflight. Follow the [Stage 2 release procedure](../release-acceptance.md#stage-2-release-preparation).
+
+The native Pages canary and founder-side inbox and staff checks passed for `0DFF3DF5`. Carry that evidence into [Fatima's one-session checklist](../fatima-handoff.md#one-final-session). Native booking activation and Form retirement remain on their separate cutover runbook. Financial and WhatsApp release evidence advance independently.
+
+## Historical assignment — 2026-11-22 booking release
 
 **cdx-18 is the primary engineering owner, taking over from cdx-74.** V10.6 + CTA Motion is approved, merged and deployed. The [current booking release decision](../release-acceptance.md#current-booking-release-decision--2026-11-22-pkt) supersedes the dated assignments below and the prior owner banner on [#84](https://github.com/MuazShafiq/apex-kennels/issues/84). Use it with [#28 cutover](https://github.com/MuazShafiq/apex-kennels/issues/28) and [#37 device acceptance](https://github.com/MuazShafiq/apex-kennels/issues/37). Preserve the existing Form as the customer path. Keep website booking, financial and messaging gates closed pending their respective approvals.
 

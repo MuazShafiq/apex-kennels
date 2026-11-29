@@ -12,7 +12,8 @@
  *   APEX_EMAIL_ALERTS_ENABLED  "true" to send; anything else pauses polling
  *   APEX_FEED_URL              https://apex-kennels-api.muaz-shafiq18.workers.dev/api/owner-email-feed
  *   APEX_FEED_SECRET           same value as Worker secret OWNER_EMAIL_FEED_SECRET
- *   APEX_ALERT_RECIPIENT       staff email address(es), comma-separated
+ *   APEX_ALERT_RECIPIENT       primary staff email address
+ *   APEX_ALERT_BACKUP          backup staff email address (receives a copy)
  * Managed automatically: APEX_CURSOR_AT, APEX_CURSOR_ID
  */
 var APEX_STAFF_BASE='https://apex-kennels-api.muaz-shafiq18.workers.dev';
@@ -26,6 +27,7 @@ function apexEmailProps_() {
     url:p.getProperty('APEX_FEED_URL')||'',
     secret:p.getProperty('APEX_FEED_SECRET')||'',
     recipient:(p.getProperty('APEX_ALERT_RECIPIENT')||'').trim(),
+    backup:(p.getProperty('APEX_ALERT_BACKUP')||'').trim(),
     cursorAt:p.getProperty('APEX_CURSOR_AT'),
     cursorId:p.getProperty('APEX_CURSOR_ID')
   };
@@ -34,9 +36,16 @@ function apexEmailProps_() {
 function apexValidateConfig_(c) {
   if (!/^https:\/\/[^/]+\/api\/owner-email-feed$/.test(c.url)) throw new Error('APEX_FEED_URL must be the Worker owner-email-feed HTTPS URL');
   if (c.secret.length<32) throw new Error('APEX_FEED_SECRET missing or too short');
-  var list=c.recipient.split(',').map(function(x){return x.trim();}).filter(String);
-  if (!list.length||list.some(function(x){return !/^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/.test(x);}))
-    throw new Error('APEX_ALERT_RECIPIENT must be one or more email addresses');
+  var address=/^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/;
+  if (!address.test(c.recipient)) throw new Error('APEX_ALERT_RECIPIENT must be the primary email address');
+  if (c.backup&&(!address.test(c.backup)||c.backup.toLowerCase()===c.recipient.toLowerCase()))
+    throw new Error('APEX_ALERT_BACKUP must be a distinct email address');
+}
+
+function apexSendAlert_(c, subject, body) {
+  var message={to:c.recipient,subject:subject,body:body,name:'Apex Kennels bookings'};
+  if (c.backup) message.cc=c.backup;
+  MailApp.sendEmail(message);
 }
 
 function apexFetchFeed_(c, cursorAt, cursorId) {
@@ -103,9 +112,9 @@ function apexOwnerEmailPoll() {
       var body=apexFetchFeed_(c,at,id);
       for (var i=0;i<body.items.length;i++) {
         var item=body.items[i];
-        if (MailApp.getRemainingDailyQuota()<1) {Logger.log('APEX EMAIL: daily mail quota exhausted; will retry.'); return;}
+        if (MailApp.getRemainingDailyQuota()<(c.backup?2:1)) {Logger.log('APEX EMAIL: daily mail quota insufficient; will retry.'); return;}
         var mail=apexBuildAlertEmail(item);
-        MailApp.sendEmail({to:c.recipient,subject:mail.subject,body:mail.body,name:'Apex Kennels bookings'});
+        apexSendAlert_(c,mail.subject,mail.body);
         at=item.createdAt; id=item.id;
         c.store.setProperties({APEX_CURSOR_AT:at,APEX_CURSOR_ID:id});
         sent++;
@@ -126,9 +135,8 @@ function apexOwnerEmailSendTest() {
     headers:{Authorization:'Bearer '+c.secret}}).getResponseCode();
   var mail=apexBuildAlertEmail({id:'00000000-0000-4000-8000-000000000000',reference:'TEST0000',source:'website',
     startDate:'2027-01-10',endDate:'2027-01-12',dogs:1,transportRequested:false,cameraCage:false,synthetic:true});
-  MailApp.sendEmail({to:c.recipient,subject:mail.subject+' - setup check',
-    body:'Setup check from the Apex email alert script. Feed HTTP status: '+status+'.\n\n'+mail.body,
-    name:'Apex Kennels bookings'});
+  apexSendAlert_(c,mail.subject+' - setup check',
+    'Setup check from the Apex email alert script. Feed HTTP status: '+status+'.\n\n'+mail.body);
   Logger.log('APEX EMAIL: test email sent; feed HTTP '+status+'.');
 }
 
@@ -145,6 +153,6 @@ function apexInstallOwnerEmailTrigger() {
 function apexOwnerEmailStatus() {
   var c=apexEmailProps_();
   Logger.log('APEX EMAIL: enabled='+c.enabled+' url='+(c.url?'set':'missing')+' secret='+(c.secret.length>=32?'set':'missing')+
-    ' recipient='+(c.recipient?'set':'missing')+' cursor='+(c.cursorAt?'set':'unset')+
+    ' recipient='+(c.recipient?'set':'missing')+' backup='+(c.backup?'set':'missing')+' cursor='+(c.cursorAt?'set':'unset')+
     ' triggers='+ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()==='apexOwnerEmailPoll';}).length);
 }

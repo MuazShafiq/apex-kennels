@@ -12,7 +12,7 @@ const item=(n:number,over:Partial<Item>={}):Item=>({id:`a123e456-789b-4123-a456-
   endDate:'2026-12-13',dogs:2,transportRequested:true,cameraCage:false,synthetic:false,...over});
 
 function sandbox(props:Record<string,string>,pages:(()=>{status:number;body?:unknown})[],quota=100){
-  const store={...props};const fetched:string[]=[];const sent:{to:string;subject:string;body:string}[]=[];
+  const store={...props};const fetched:string[]=[];const sent:{to:string;cc?:string;subject:string;body:string}[]=[];
   let sendFails=false;
   const ctx:Record<string,unknown>={
     PropertiesService:{getScriptProperties:()=>({getProperty:(k:string)=>store[k]??null,
@@ -22,7 +22,7 @@ function sandbox(props:Record<string,string>,pages:(()=>{status:number;body?:unk
       assert.equal(opts.headers.Authorization,'Bearer '+props.APEX_FEED_SECRET);
       fetched.push(url);const next=pages.shift();assert.ok(next,'unexpected fetch');const r=next();
       return {getResponseCode:()=>r.status,getContentText:()=>JSON.stringify(r.body)};}},
-    MailApp:{getRemainingDailyQuota:()=>quota,sendEmail:(m:{to:string;subject:string;body:string})=>{
+    MailApp:{getRemainingDailyQuota:()=>quota,sendEmail:(m:{to:string;cc?:string;subject:string;body:string})=>{
       if(sendFails)throw new Error('mail failed');sent.push(m);}},
     ScriptApp:{getProjectTriggers:()=>[]},
     Logger:{log:()=>{}},
@@ -91,4 +91,26 @@ test('emails never contain names or contact details because the feed carries non
   const mail=(s.ctx.apexBuildAlertEmail as (i:Item)=>{subject:string;body:string})(item(1));
   assert.deepEqual(Object.keys(mail).sort(),['body','subject']);
   assert.match(mail.body,/No invoice or customer message has been sent/);
+});
+
+test('setup and booking alerts address the primary and copy the backup',()=>{
+  const configured={...props,APEX_ALERT_BACKUP:'backup@example.com',APEX_CURSOR_AT:'c0',APEX_CURSOR_ID:item(0).id};
+  const page=()=>({status:200,body:{items:[item(1)],more:false}});
+  const s=sandbox(configured,[page,page],2);
+  s.run('apexOwnerEmailSendTest');
+  s.run('apexOwnerEmailPoll');
+  assert.equal(s.sent.length,2);
+  for(const message of s.sent){
+    assert.equal(message.to,'staff@example.com');
+    assert.equal(message.cc,'backup@example.com');
+  }
+  assert.equal(s.store.APEX_CURSOR_ID,item(1).id);
+
+  const low=sandbox(configured,[page],1);
+  low.run('apexOwnerEmailPoll');
+  assert.equal(low.sent.length,0);
+  assert.equal(low.store.APEX_CURSOR_ID,item(0).id);
+
+  const duplicate=sandbox({...configured,APEX_ALERT_BACKUP:'STAFF@example.com'},[]);
+  assert.throws(()=>duplicate.run('apexOwnerEmailPoll'),/APEX_ALERT_BACKUP/);
 });

@@ -452,3 +452,22 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-23 | cdx-18 | Form persistence evidence
 
 - Production Neon read-only aggregate for the identified production branch joined Google Form ingestion events to their persisted Google Form bookings. One completion occurred in the last seven days and none since the serving release deployed at 11:25 UTC. No customer fields or identifiers were read. Current authenticated Form and recovery continuity therefore remain unverified. No submission or production write performed.
+
+### 2026-11-29 | cdx-18 | Stage 1 internal email routing
+
+- Serving production Worker deployment 9971f16d-9a3a-43d3-92ee-6e8674b462a0 returned HTTP 401 without feed credentials and 200 with the configured secret. Bootstrap returned a cursor and zero items. Pages returned 404 for the feed. Closed production smoke passed and the serving version has public booking false, with no invoice approval, issuance, customer WhatsApp or owner WhatsApp activation bindings.
+- The connected founder mailbox contains the setup test addressed only to the founder and reporting feed HTTP 200. That proves setup delivery to one mailbox. Alert receipt by Fatima, backup routing and trigger delivery for an actual synthetic booking remain open.
+- The isolated fix/apex-alert-routing worktree adds primary To and backup Cc to both Apps Script send paths, verifies recipient quota before processing, and tests routing and cursor preservation. cdx-18 owns the live follow-up once the verified primary address and authorized editor session are available. Stage 2 work remains on feat/apex-business-settings.
+- On the isolated branch, Node typecheck, all 368 tests and the Worker dry run passed. Authenticated Apps Script source readback matched the original one-recipient version. Chrome required a human debugging approval before editor access. No Apps Script or production configuration changes in this turn.
+
+### 2026-11-29 | cdx-18 | Stage 1 live monitor preparation
+
+- Ported the existing dual-origin live monitor and its regression tests from b46f752 onto the Stage 1 alert-routing branch, so canonical Pages checks can ship with the scheduled release monitor independently of Stage 2. All 36 monitor and gateway tests passed. Fresh closed production smoke passed. The live-mode monitor was exercised only with test responses.
+- The founder inbox still shows only the one-recipient setup message. Google Contacts and the relevant Apex correspondence did not resolve a verified mailbox for Fatima. Chrome still requires approval. No production changes.
+
+### 2026-11-29 | cdx-18 | Live alert routing, intake and schema readback
+
+- GitHub remote main and both feature tips matched their local worktrees. Admin API access and feature-branch CI succeeded. Opened PR #125 for Stage 1 routing and monitor changes. Stage 2 remains on its separate remote branch.
+- Uploaded and independently read back the reviewed Apps Script source, then set/read back separate primary and backup properties. Existing enabled status, cursor and one head polling trigger remained in use. A clearly synthetic Form submission at 00:58:26 UTC matched one persisted booking and one ingest event in production Neon branch br-dry-lab-azyb3ewl, with zero invoices. At 00:59:31 UTC the scheduled [TEST] alert reached the founder Gmail inbox with Fatima in To and the founder in Cc. The founder's signed-in staff session rendered the synthetic booking. Fatima's inbox receipt and positive Access confirmation are pending.
+- The original Form script shows one submit trigger and one hourly recovery trigger. The latest listed recovery at 00:27:10 UTC completed, and the earlier 22:32 UTC Form execution matched one persisted intake. Production Neon catalog found validated 008, the nullable JSONB care field and validated constraint from 009, and the private 010 history table with validated constraints, RLS without policies and an enabled append-only trigger. No migration was reapplied. Closed production smoke passed.
+- cdx-18 owns the remaining live acceptance. Await Fatima delivery and access, a signed-in unallowlisted identity, and physical phone/network verification before coordinating the bounded Pages canary. No Worker gate, fixture invoice, payment or WhatsApp change.

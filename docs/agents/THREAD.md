@@ -559,3 +559,8 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Native agent delegation policy
 
 - Updated AGENTS.md, CLAUDE.md and ROUTING.md to authorize useful native delegation inside the active authenticated profile by default. Model and effort choices follow verified runtime capabilities. Cross-account and cross-profile launches still require separate founder authorization. Existing model exclusions, spending boundaries, one writer per file and one production operator remain in force. No production change.
+
+### 2026-11-29 | cdx-18 | Stay Summary heading correction
+
+- Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
+- Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.

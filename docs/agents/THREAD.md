@@ -589,3 +589,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
 
 - The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.
+
+### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
+
+- Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.

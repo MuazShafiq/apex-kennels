@@ -2,6 +2,28 @@
 
 The [native booking cutover](native-booking-cutover.md) is the current Stage 1 procedure. It uses canonical Pages for customer acceptance, includes final legacy Form retirement after native verification, and supersedes the dated Worker-host, physical iPhone and ongoing Form fallback instructions below.
 
+## Stage 2 release preparation
+
+Stage 2 deploys independently while native booking stays closed and the original Form and its recovery triggers remain active. Keep the closed booking monitor, independent email feed, and separate invoice and WhatsApp gates. Record the current production Worker and Pages versions as the rollback pair.
+
+1. Verify exact-head Node 22/24, browser, gateway, Studio export and disposable PostgreSQL evidence. The Stage 2 diff preserves the legacy intake and its secret. It keeps booking closed in production, preview and staging.
+2. Verify the authorized production Neon target and apply additive migration 011 once. The reviewed blob is `f54960d1ec0396254a6f5d63534d309e97f27f41`. Read back the active seed, private rate/audit/revision tables, row security, snapshot constraints and enabled guards through a fresh connection. Historical invoices, stored PDFs and saved reviews stay in place.
+3. Provision the protected `APEX_BUSINESS_SETTINGS_OWNER_EMAIL` binding for the confirmed staff identity. This controls Business Settings publishing and is independent of invoice ownership. The Worker also requires verified staff Access and a recent signed assertion for publishing or the owner payment re-verification page.
+4. Deploy Stage 2 with `APEX_RATE_CARDS_ENABLED=true` and `APEX_PUBLIC_BOOKING_ENABLED=false`. Deploy the Pages gateway allowlist for GET `/api/rate-card/current` to the existing project. Verify Pages serves the finalized homepage and closed booking preview, both surfaces show the same effective rate, and the Worker serves protected Business Settings and Studio. Verify the independent email boundary and existing legacy intake configuration without submitting a new Form response.
+5. Roll back the Worker and Pages together if release verification fails. Retain migration 011 and its historical data. The prior Worker can still save legacy draft snapshots while the new rate evidence remains nullable. If rates have since been published, reconcile which rate staff should quote before serving the old UI.
+
+### Migration 011 production preflight
+
+On 2026-11-30 the authenticated Neon control plane identified primary branch `br-dry-lab-azyb3ewl` in project `holy-bar-96685960` and its enabled read-write compute `ep-bold-mud-azjqt3cx`. Read-only catalog checks against `neondb` as `neondb_owner` verified schema CREATE, table ownership, REFERENCES privileges, the existing UUID booking key and JSONB snapshot columns. The proposed relations, functions, columns, constraints and triggers were absent. Recheck identity before application. If application is uncertain, inspect the catalog before any retry.
+
+## November 28 reconciliation (historical)
+
+Read-only Wrangler inspection found deployment `21f9bbac-2087-4f2b-8b54-ac02075ea018` serving Worker version `016e4346-6d56-41b8-aaf6-4288c3d41c7f` at 100%. The serving inventory had `APEX_PUBLIC_BOOKING_ENABLED=false` and no invoice approval, issuance, invoice WhatsApp, owner alert or rate-card activation bindings. Worker and Pages passed the closed-booking and exact-pin checks. On November 29 PKT an authenticated read-only query against production branch `br-dry-lab-azyb3ewl`, compute `ep-bold-mud-azjqt3cx`, database `neondb`, confirmed the validated 008 consent constraint, the absence of the 009 care column and the absence of the 010 stay-history table. The Form ingestion ledger joined to persisted Form bookings returned one completion in the previous seven days and zero since the serving deployment. This leaves current Form recovery unverified.
+
+The approved design, Business Settings and Studio are on the local `feat/apex-business-settings` worktree. Booking submission has no dependency on migration 011 or rate availability. Keep the public cutover checklist on its existing path. Verify 009/010 and the exact booking release first. Review 011 separately with an authenticated development Neon branch, compare role grants and RLS, and confirm the Business Settings owner identity before enabling rate cards. The public rate endpoint revalidates each reuse against the database, including at a scheduled start. Legacy homepage prices apply only while the rate-card feature is intentionally disabled.
+
+Current production acceptance still requires the authenticated staff and Form/recovery checks, staff queue coverage, a real phone and affected network, and bounded standalone Pages/Turnstile submission with private Neon readback and independent reclosure. Financial and messaging acceptance remains separate and requires owner/payment verification, approved Meta sender/templates, purpose-specific consent, live delivery and recovery. Replacing the payment recipient requires its own re-verification and authorization.
+
 ## Founder launch decision (2026-11-23 PKT)
 
 The [latest founder authorization in #84](https://github.com/MuazShafiq/apex-kennels/issues/84) authorizes persistent public booking and customer-link cutover after the full approved implementation passes release acceptance. The earlier approval requirements below describe the previous release decision.
@@ -22,10 +44,35 @@ Use [merged PR #123](https://github.com/MuazShafiq/apex-kennels/pull/123) for in
 
 1. Record the exact reviewed PR head and successful Node 22/24, browser, and Workers preview checks. Verify the approved staff and invoice flows from that head. Before the closed deployment, record the serving Worker version, actual flags, active Pages gateway and working Form fallback.
 2. Verify the production Neon project, branch and compute through an authenticated read-only session. Confirm migration 008 remains validated and inspect 009 and 010 separately. For migration 009, check the nullable JSONB care column and validated object constraint on booking_pets. For 010, check the private history table, enabled RLS, zero policies, foreign key and unique booking/action constraint. Confirm the runtime role's access without exposing customer rows. Apply pending additive DDL only through the reviewed production migration procedure and its scope authorization. Retain these additions on Worker rollback.
+   After verifying the Neon branch, compute and private connection, run the [catalog readback](../scripts/read-booking-release-schema.sql) with the independently verified Worker database role. Use private PostgreSQL connection parameters and certificate verification as described in the [migration procedure](production-migration-procedure.md). This script makes no changes and reads no application rows.
+
+   ```powershell
+   psql -X --no-password --set runtime_role=VERIFIED_WORKER_DB_ROLE --file scripts/read-booking-release-schema.sql
+   ```
+
+   An exit code of zero means the catalog query ran. Check the returned definitions against migrations 008, 009 and 010. Missing objects are reported as null. Confirm the runtime can read and write the care field, update booking status, and select and insert history with RLS enabled and zero policies. Ordinary grants alone can leave the runtime blocked by RLS. Where the reader and runtime roles differ, use the runtime role's results. Preserve existing installations and investigate unexpected or partial state before any DDL. A successful catalog check does not establish the Neon branch identity, current Form recovery or authorization to apply a migration.
+
+   After scoped authorization, use the direct TLS-verified connection described above. The serving release's reviewed files are `009_additional_dog_care.sql` (Git blob `13b9110bad2f0ec9cf9b3bdb7fa0440b0ccfe290`) and `010_booking_stay_history.sql` (`7efbc8ba106e47c484767c167ec48f279a2e87c0`). Verify the working file matches the reviewed blob. Apply only missing migrations, in order, once per file. Each file supplies its own transaction.
+
+   ```powershell
+   # Set $apexReviewedMigration to the verified file path for this step.
+   psql -X --no-password -v ON_ERROR_STOP=1 -c "SET lock_timeout = '5s'; SET statement_timeout = '30s';" -f $apexReviewedMigration
+   ```
+
+   Repeat catalog readback on a fresh connection after each application. For 010 also verify the expected state-transition checks and the enabled append-only guard. If application fails or the COMMIT result is uncertain, check readback before retrying. A complete installation stands and an unexpected partial state requires investigation. Rerun closed smoke and verify Form continuity before the canary.
+
 3. Deploy the reviewed release with public booking closed. Confirm the serving Worker version and check both origins with config disabled and an empty booking POST returning 503. Verify anonymous staff denial, authorized staff and authorized-but-unallowlisted identity behavior, and successful recent Form ingest and recovery through private evidence.
 4. Verify Pages and Worker Turnstile host/action, physical iPhone/Safari and affected network behavior, the exact gate flow, and owner/backup queue coverage. Run one bounded synthetic Pages submission on the intended release after preparing and verifying independent reclosure. Privately match the booking reference to one Neon booking with all dogs, care/cage choices, distinct transport pins, and no new WhatsApp consent row. Inspect the staff queue and care display. Restore the closed baseline and confirm closure before the persistent cutover decision.
-5. When the release requirements pass, enable the authorized public booking gate and verify both origins. Run the live cutover smoke, switch the scheduled monitor to live, then update the customer entry link. Keep the Form reachable as fallback. On failure, close the gate, restore the previous link and closed monitor mode, verify both origins reject booking, and preserve bookings and audit history.
+5. When the release requirements pass, enable the authorized public booking gate and verify both origins. Run `node scripts/check-booking-cutover.mjs` with its production default Worker origin. It verifies live config and invalid booking rejection on both Worker and Pages, with anonymous staff denial on Worker and private routes blocked on Pages. Switch the scheduled monitor to live, then update the customer entry link. Keep the Form reachable as fallback. On failure, close the gate, restore the previous link and closed monitor mode, verify both origins reject booking, and preserve bookings and audit history.
 6. Verify issuance, customer invoice delivery, and owner alerts independently. Keep their launch flags closed while payment details, owner identity, purpose-specific consent, Meta sender/templates, provider outcomes, and recovery are unverified. The fixed kennel/Bawli shortcut requires its own physical access evidence before configuration.
+
+### Bounded Pages canary reclosure
+
+For the separately authorized test window, record the current closed Worker version at 100% and ensure the operator can restore it. Prepare a temporary version of the same reviewed release with only public booking enabled. Verify the version and binding inventory before routing traffic. Keep the scheduled monitor in closed mode and the Form as the customer entry for the window.
+
+Before switching traffic, start an independent timed rollback process and verify it is running with the exact temporary and baseline version IDs and the agreed deadline. Use the same sequence that passed Stage 1. If the canary version is still serving at the deadline, restore the baseline. If the baseline already serves 100%, verify closure. An unexpected serving version requires immediate operator recovery to avoid overwriting another deployment.
+
+Restore the baseline immediately after the single synthetic attempt or any failed prerequisite. Confirm both origins report `enabled:false`, omit the site key and return HTTP 503 for an empty booking POST. Run `node scripts/check-production.mjs` and verify the serving version and bindings again. Retain the synthetic booking and audit evidence for authorized staff readback.
 
 ## Stage 1 controlled production test — 2026-11-22 PKT
 

@@ -171,8 +171,20 @@ try{
   assert.equal((await state(rollbackInvoice.id)).state,'queued');
   pass('queued-audit fault rolls back PDF, issuance status, issuance audit and outbox together; retry recovers');
 
-  const noConsent=await issued({consent:false});
-  await assert.rejects(enqueueInvoiceDelivery(dbUrl,noConsent.invoice.id,owner,factory),/consent/);
+  const standaloneConfig={...config,deliveryEnabled:undefined};
+  const standaloneInput=await fixture({consent:false});
+  const standalone=await approveInvoice(dbUrl,standaloneInput,owner,standaloneConfig,factory);
+  const standalonePdf=await renderBrandedApprovedPdf(standalone.snapshot,template);
+  await issueInvoice(dbUrl,standalone.id,owner,standaloneConfig,standalonePdf,factory);
+  const standaloneRead=await loadApprovedInvoice(dbUrl,standalone.id,factory);
+  assert.equal(standaloneRead.status,'issued');
+  assert.equal(standaloneRead.snapshot.deliveryRequested,false);
+  assert.equal(standaloneRead.snapshot.consent,undefined);
+  assert.deepEqual(await loadIssuedInvoicePdf(dbUrl,standalone.id,factory),standalonePdf);
+  assert.equal(await state(standalone.id),null);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM public.invoice_delivery_audit WHERE invoice_id=$1',[standalone.id])).rows[0].n,0);
+  await assert.rejects(enqueueInvoiceDelivery(dbUrl,standalone.id,owner,factory),/consent/);
+  pass('standalone approval and immutable PDF issuance leave no WhatsApp outbox or delivery audit');
   const syntheticInput=await fixture({synthetic:true});const syntheticInvoice=await approve(syntheticInput);
   const fakePdf=new TextEncoder().encode('%PDF-'+'.'.repeat(1100));
   await assert.rejects(issueInvoice(dbUrl,syntheticInvoice.id,owner,config,fakePdf,factory),/Synthetic/);

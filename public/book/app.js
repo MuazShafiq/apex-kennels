@@ -518,42 +518,21 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     node.classList.toggle('muted',!value);
   }
 
-  function updateDogSummaryRows(data){
-    const grooming=$('[data-tk-grooming]');
-    for(const row of $$('[data-tk-dog]'))row.remove();
-    for(const row of $$('[data-tk-single-dog]'))row.hidden=extraDogs.length>0;
-    if(!extraDogs.length)return;
-    ['',...extraDogs.map(({prefix})=>prefix)].forEach((prefix,index)=>{
-      const space=field(data,prefix+'cameraCageRequested');
-      const row=document.createElement('div');
-      row.setAttribute('data-tk-dog','');
-      const name=document.createElement('dt');
-      name.textContent=field(data,prefix+'petName')||'Dog '+(index+1);
-      const detail=document.createElement('dd');
-      detail.textContent=spaceLabel(space)||'Space not chosen';
-      if(rates?.[space]){
-        const daily=document.createElement('span');
-        daily.textContent=rupees(rates[space].daily)+' per billed day';
-        detail.append(daily);
-      }
-      row.append(name,detail);
-      grooming.before(row);
-    });
-  }
-
   function updateSummary(){
     const data=new FormData(form);
     const s=stay(data);
-    const name=extraDogs.length?(extraDogs.length+1)+' dogs':bookingDogNames(data);
+    const names=bookingDogNames(data);
     refreshDogs(data);
     const ticketName=$('[data-tk-name]');
-    ticketName.classList.toggle('empty',!name);
-    ticketName.firstChild.nodeValue=name||'Your dog';
+    const nameLines=(names.length?names:['Your dog']).flatMap((name,index)=>
+      index?[document.createElement('br'),name]:[name]
+    );
+    ticketName.classList.toggle('empty',!names.length);
+    ticketName.replaceChildren(...nameLines,$('.pt',ticketName));
     $('[data-tk-dates]').textContent=s.dates||'Dates not set';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
     summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+' per billed day':'','—');
-    updateDogSummaryRows(data);
     summaryValue('[data-tk-trans]',transportChoice()==='none'?(noTransport.checked?'None':''):'To be quoted','Not chosen');
     $('[data-tk-tot]').textContent=rupees(s.total);
     $('[data-mb-v]').textContent=rupees(s.total);
@@ -583,7 +562,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
 
   // Keep all five sections in the real form so edits are retained between steps.
   function bookingDogNames(data){
-    return [field(data,'petName'),...extraDogs.map(({prefix})=>field(data,prefix+'petName'))].filter(Boolean).join(', ');
+    return [field(data,'petName'),...extraDogs.map(({prefix})=>field(data,prefix+'petName'))].filter(Boolean);
   }
 
   function dogAnswers(data,required,additional={}){
@@ -683,7 +662,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       const s=stay(data);
       return billedDays(s.days)+' · '+spaceLabel(s.space);
     }
-    if(index===1)return bookingDogNames(data);
+    if(index===1)return bookingDogNames(data).join(', ');
     if(index===2)return transportLabel();
     if(index===3)return 'All answered';
     return 'Contact information and boarding terms';

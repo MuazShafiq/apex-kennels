@@ -1667,9 +1667,7 @@ body {
   font-size: 40px;
   letter-spacing: -0.045em;
   line-height: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .bk .tk-name .pt {
   color: var(--poppyR);
@@ -1715,23 +1713,6 @@ body {
 }
 .bk .tk-rows dd.muted {
   color: #8fa6b2;
-  font-weight: 500;
-}
-.bk .tk-rows [data-tk-dog] dt {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: #fff;
-  font-weight: 650;
-}
-.bk .tk-rows [data-tk-dog] dd {
-  flex: 0 0 auto;
-  max-width: 52%;
-}
-.bk .tk-rows [data-tk-dog] dd span {
-  display: block;
-  margin-top: 3px;
-  color: #afc2cc;
-  font-size: 12px;
   font-weight: 500;
 }
 .bk .tk-tot {
@@ -2619,7 +2600,4 @@ body.gate-map-open {
 }
 .bk .add-dog:disabled {
   opacity: .55;
-}
-.bk .tk-name {
-  overflow-wrap: anywhere;
 }

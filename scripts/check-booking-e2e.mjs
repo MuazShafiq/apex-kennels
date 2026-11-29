@@ -81,6 +81,40 @@ async function submitRequest(page){
   await fillBookingCareAndContact(page);
   await page.locator('#submit').click();
 }
+async function checkPlaque(page,names){
+  for(const width of [320,1440]){
+    await page.setViewportSize({width,height:900});
+    const plaque=page.locator('#complete [data-plaque]');
+    assert.deepEqual(await plaque.locator('[data-np-name] .np-n').allTextContents(),names);
+    const plaqueBounds=await plaque.boundingBox();
+    assert.ok(plaqueBounds.x>=0&&plaqueBounds.x+plaqueBounds.width<=width);
+    const date=await plaque.locator('[data-np-date]').textContent();
+    assert.equal(date,await page.locator('#complete [data-d-r1]').textContent());
+    assert.ok(date.includes(' → '));
+    const fits=await plaque.locator('.np').evaluate(plate=>{
+      const bounds=plate.getBoundingClientRect();
+      const nodes=[...plate.querySelectorAll('.np-n,.np-d')];
+      return nodes.every(node=>{
+        const name=node.classList.contains('np-n');
+        if(parseFloat(getComputedStyle(node).fontSize)<(name?24:13))return false;
+        const range=document.createRange();
+        range.selectNodeContents(node);
+        const rects=[...range.getClientRects()];
+        return rects.length>0&&rects.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&
+          r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+      });
+    });
+    assert.ok(fits,`Plaque text should fit at ${width}px`);
+  }
+}
+async function checkCareSpacing(care){
+  const gaps=await care.evaluate(section=>{
+    const blocks=[...section.querySelectorAll('.traits,[data-yes-note],.grid > .f')]
+      .filter(node=>!node.hidden).map(node=>node.getBoundingClientRect());
+    return blocks.slice(1).map((rect,index)=>Math.round(rect.top-blocks[index].bottom));
+  });
+  assert.deepEqual(gaps,gaps.map(()=>16));
+}
 const newPage=async({map='synthetic',viewport={width:390,height:844},atTransport=true}={})=>{
   const page=await browser.newPage({viewport,hasTouch:true});
   if(map==='synthetic')await stubMapLibrary(page);
@@ -176,8 +210,9 @@ try{
   await first.page.setViewportSize({width:320,height:568});
   await first.page.locator('[data-sum-open]').click();
   const mobileHeading=first.page.locator('#mobile-summary [data-tk-name]');
-  assert.equal(await mobileHeading.innerText(),'APEX SYNTHETIC CANARY DOG\nSynthetic Dog Two.');
+  assert.equal(await mobileHeading.innerText(),'APEX SYNTHETIC CANARY DOG.\nSynthetic Dog Two.');
   assert.equal(await mobileHeading.locator('br').count(),1);
+  assert.deepEqual(await mobileHeading.locator('.pt').allTextContents(),['.','.']);
   assert.equal(await first.page.locator('#mobile-summary [data-tk-space]:visible').textContent(),'1 standard + 1 camera');
   assert.equal(await first.page.locator('#mobile-summary [data-tk-board]:visible').textContent(),'Rs 5,500 per billed day');
   assert.equal(await first.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
@@ -187,7 +222,7 @@ try{
   const longName='SyntheticDogWithAnUnbrokenNameLongEnoughToWrap';
   await secondDogName.fill(longName);
   await first.page.locator('[data-sum-open]').click();
-  assert.equal(await mobileHeading.innerText(),'APEX SYNTHETIC CANARY DOG\n'+longName+'.');
+  assert.equal(await mobileHeading.innerText(),'APEX SYNTHETIC CANARY DOG.\n'+longName+'.');
   assert.ok((await mobileHeading.boundingBox()).height>headingHeight);
   assert.equal(await mobileHeading.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await first.page.locator('[data-sum-close]').click();
@@ -195,7 +230,7 @@ try{
   await first.page.setViewportSize({width:1440,height:900});
   const desktopHeading=first.page.locator('[data-side] [data-tk-name]');
   await desktopHeading.waitFor({state:'visible'});
-  assert.equal(await desktopHeading.innerText(),'APEX SYNTHETIC CANARY DOG\nSynthetic Dog Two.');
+  assert.equal(await desktopHeading.innerText(),'APEX SYNTHETIC CANARY DOG.\nSynthetic Dog Two.');
   assert.deepEqual(await first.page.locator('[data-side] .tk-rows dt:visible').allTextContents(),
     ['Billed days','Space','Rate','Grooming','Transport']);
   await first.page.setViewportSize({width:390,height:844});
@@ -210,6 +245,28 @@ try{
   assert.equal(saved.length,0);
   await confirmExactPin(first.page,'33.700000, 73.080000');
   await fillBookingCareAndContact(first.page,'dog2-');
+  await first.page.locator('[data-prev="5"]').click();
+  const primaryCare=first.page.locator('.dog-care').nth(0);
+  const secondCare=first.page.locator('.dog-care').nth(1);
+  assert.equal(await primaryCare.getByRole('heading').innerText(),'APEX SYNTHETIC CANARY DOG');
+  assert.equal(await secondCare.getByRole('heading').innerText(),'Synthetic Dog Two');
+  assert.equal(await primaryCare.locator('[data-yes-note]').isVisible(),false);
+  assert.equal(await secondCare.locator('[data-yes-list]').innerText(),'Allergies');
+  await primaryCare.locator('label:has([name="trait_medicalConditions"][value="Yes"])').click();
+  assert.equal(await primaryCare.locator('[data-yes-list]').innerText(),'Medical conditions');
+  assert.equal(await secondCare.locator('[data-yes-list]').innerText(),'Allergies');
+  for(const width of [320,1440]){
+    await first.page.setViewportSize({width,height:900});
+    await checkCareSpacing(primaryCare);
+    await checkCareSpacing(secondCare);
+  }
+  await primaryCare.locator('label:has([name="trait_medicalConditions"][value="No"])').click();
+  assert.equal(await primaryCare.locator('[data-yes-note]').isVisible(),false);
+  assert.equal(await secondCare.locator('[data-yes-note]').isVisible(),true);
+  await checkCareSpacing(primaryCare);
+  await first.page.locator('[data-step-h="2"]').click();
+  await secondDogName.fill(longName);
+  await first.page.locator('[data-step-h="5"]').click();
   assert.equal(await first.page.locator('[name="whatsappServiceOptIn"]').count(),0);
   await first.page.locator('#submit').click();
   await first.page.locator('#complete').waitFor({state:'visible'});
@@ -219,8 +276,8 @@ try{
     latitude:33.7,longitude:73.08,service:'both',customerConfirmed:true});
   assert.equal(saved[0].transportDropoffLocation,undefined);
   assert.equal(saved[0].details.whatsappServiceOptIn,undefined);
-  assert.equal(await first.page.locator('#complete [data-np-name]').innerText(),'APEX SYNTHETIC CANARY DOG, SYNTHETIC DOG TWO');
-  assert.equal(saved[0].additionalDogs[0].petName,'Synthetic Dog Two');
+  await checkPlaque(first.page,['APEX SYNTHETIC CANARY DOG',longName.toUpperCase()]);
+  assert.equal(saved[0].additionalDogs[0].petName,longName);
   assert.equal(saved[0].additionalDogs[0].details.cameraCageRequested,true);
   assert.equal(saved[0].additionalDogs[0].details.personalityTraits.allergies,true);
   assert.equal(await first.page.locator('#complete [contenteditable]').count(),0);
@@ -234,12 +291,28 @@ try{
   await second.page.locator('[data-next="3"]').click();
   assert.match(await second.page.locator('[data-f="transport"] .f-err').innerText(),/pickup, drop-off, both, or no transport/i);
   assert.equal(saved.length,1);
+  const longSingleName='APEX SYNTHETIC CANARY '+longName;
+  await second.page.locator('[data-step-h="2"]').click();
+  await second.page.locator('[name="petName"]').fill(longSingleName);
+  await second.page.setViewportSize({width:320,height:900});
+  await second.page.locator('[data-sum-open]').click();
+  const singleTicketName=second.page.locator('[data-tk-name]');
+  assert.equal(await singleTicketName.innerText(),longSingleName+'.');
+  assert.equal(await singleTicketName.locator('.pt').count(),1);
+  await second.page.locator('[data-sum-close]').click();
+  await second.page.setViewportSize({width:1440,height:900});
+  await singleTicketName.waitFor({state:'visible'});
+  assert.equal(await singleTicketName.innerText(),longSingleName+'.');
+  assert.equal(await singleTicketName.locator('.pt').count(),1);
+  await second.page.setViewportSize({width:390,height:844});
+  await second.page.locator('[data-next="2"]').click();
   await second.page.locator('#transport-none').check();
   await submitRequest(second.page);
   await second.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(saved.length,2);
   assert.equal(saved[1].transportLocation,undefined);
   assert.equal(saved[1].details.pickupDropoffRequested,false);
+  await checkPlaque(second.page,[longSingleName.toUpperCase()]);
   assert.deepEqual(second.errors,[]);
   await second.page.close();
 

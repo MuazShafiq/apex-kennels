@@ -585,3 +585,7 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 ### 2026-11-29 | cdx-18 | Current native and Stage 2 handoff
 
 - Updated the current release brief to carry forward completed acceptance, the canonical Pages canary sequence, existing cutover authority and the independent Stage 2 preparation. The founder Gmail search did not return a message containing the prepared native marker. The serving Pages homepage already points all booking links to the canonical booking path. No production change or staff contact. cdx-18 owns the next canary window and release.
+
+### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
+
+- The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.

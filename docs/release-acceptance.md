@@ -1,5 +1,7 @@
 # Remaining release acceptance
 
+The [native booking cutover](native-booking-cutover.md) is the current Stage 1 procedure. It uses canonical Pages for customer acceptance, includes final legacy Form retirement after native verification, and supersedes the dated Worker-host, physical iPhone and ongoing Form fallback instructions below.
+
 ## Founder launch decision (2026-11-23 PKT)
 
 The [latest founder authorization in #84](https://github.com/MuazShafiq/apex-kennels/issues/84) authorizes persistent public booking and customer-link cutover after the full approved implementation passes release acceptance. The earlier approval requirements below describe the previous release decision.

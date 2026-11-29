@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 
 test('production Wrangler deploy preserves dashboard-managed variables',()=>{
   const config=JSON.parse(readFileSync('wrangler.jsonc','utf8')) as {
-    name:string;keep_vars?:boolean;vars?:Record<string,string>
+    name:string;keep_vars?:boolean;vars?:Record<string,string>;
+    previews?:{vars?:Record<string,string>};
   };
   assert.equal(config.name,'apex-kennels-api');
   assert.equal(config.keep_vars,true,
@@ -15,6 +16,8 @@ test('production Wrangler deploy preserves dashboard-managed variables',()=>{
   // Rollback is a reviewed revert to "false" plus closed-gate verification.
   assert.equal(config.vars?.APEX_PUBLIC_BOOKING_ENABLED,'true',
     'Production deploys must preserve the accepted public booking gate');
+  assert.equal(config.previews?.vars?.APEX_PUBLIC_BOOKING_ENABLED,'false',
+    'Preview deploys must keep public booking closed');
 });
 
 test('staging remains a separate Worker and has no production invoice flag',()=>{
@@ -23,4 +26,5 @@ test('staging remains a separate Worker and has no production invoice flag',()=>
   };
   assert.notEqual(config.name,'apex-kennels-api');
   assert.notEqual(config.vars?.APEX_STAFF_DRAFTS_ENABLED,'true');
+  assert.notEqual(config.vars?.APEX_PUBLIC_BOOKING_ENABLED,'true');
 });

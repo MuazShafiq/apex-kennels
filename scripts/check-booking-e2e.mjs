@@ -649,7 +649,7 @@ try{
   const outagePage=interrupted.page;
   // Minimal version-2 vector tile with an empty roads layer and extent 4096.
   const tilePbf=Buffer.from('1a0c78020a05726f616473288020','hex');
-  let releaseStyle,releaseTiles,styleRequests=0,tileRequests=0,failedTiles=0,recoveredTiles=0;
+  let releaseStyle,releaseTiles,styleRequests=0,failedTiles=0,recoveredTiles=0;
   const slowStyle=new Promise(resolve=>{releaseStyle=resolve;});
   const slowTiles=new Promise(resolve=>{releaseTiles=resolve;});
   let connection='slow';
@@ -661,7 +661,6 @@ try{
       return route.fulfill({json:{version:8,sources:{roads:{type:'vector',tiles:['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf']}},
         layers:[{id:'roads',type:'line',source:'roads','source-layer':'roads'}]}});
     }
-    tileRequests++;
     if(connection==='slow')await slowTiles;
     if(connection==='offline'){
       failedTiles++;
@@ -688,11 +687,12 @@ try{
   assert.equal(await outagePage.locator('#map-loading').isVisible(),true);
   assert.equal(await outagePage.locator('#map-confirm').isDisabled(),true);
   assert.equal(await outagePage.locator('#dropoff-confirm-gate').isVisible(),false);
+  const firstTile=outagePage.waitForRequest(request=>request.url().includes('/fixture/'));
   releaseStyle();
+  await firstTile;
   await outagePage.locator('#map-loading').waitFor({state:'hidden'});
   const outageCanvas=outagePage.locator('#map-canvas canvas');
   await waitForBrowser(outagePage,()=>!document.querySelector('#map-confirm').disabled);
-  assert(tileRequests>0,'Fixture should hold actual tile requests');
   assert.equal(recoveredTiles,0,'Confirmation must work while all tile responses are pending');
   await outagePage.locator('#map-confirm').click();
   assert.match(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);

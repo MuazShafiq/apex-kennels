@@ -13,9 +13,9 @@ export class InvoiceApprovalError extends Error {
   readonly status:number;
   constructor(message:string,status=409){super(message);this.status=status;}
 }
-export type ApprovalConfig={enabled?:string;issuanceEnabled?:string;deliveryEnabled?:string;ownerEmail?:string;additionalOwnerEmails?:string;bankDetailsJson?:string;manualNumberFloor?:string};
+export type ApprovalConfig={enabled?:string;issuanceEnabled?:string;deliveryEnabled?:string;ownerEmail?:string;additionalOwnerEmails?:string;bankDetailsJson?:string};
 export type InvoiceConsent={phone:string;purpose:'invoice_pdf';consentedAt:string;evidence:string;recordedBy:string};
-export type ApprovalInput={bookingId:string;revision:number;invoiceNumber:string;confirmed:true;transportVerified:boolean;fuelVerified:boolean;deliveryRequested?:boolean;issueRequested?:boolean;consent?:Omit<InvoiceConsent,'recordedBy'>};
+export type ApprovalInput={bookingId:string;revision:number;confirmed:true;transportVerified:boolean;fuelVerified:boolean;deliveryRequested?:boolean;issueRequested?:boolean;consent?:Omit<InvoiceConsent,'recordedBy'>};
 export type ApprovalSnapshot={version:1;review:ReviewSnapshot;reviewRevision:number;invoiceNumber:string;approvedBy:string;approvedAt:string;payment:{bank:'HBL';accountTitle:string;accountNumber:string;iban:string};transportVerified:boolean;fuelVerified:boolean;deliveryRequested:boolean;consent?:InvoiceConsent};
 export type ApprovedInvoice={id:string;snapshot:ApprovalSnapshot;status:'approved'|'issued';issuedAt?:string;pdfSha256?:string};
 export const INVOICE_UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -118,12 +118,12 @@ export function requireFreshTransportEvidence(review:ReviewSnapshot,now:Date):vo
   }
 }
 
-export function prepareApproval(saved:SavedReview,input:ApprovalInput,actor:string,config:ApprovalConfig,now=new Date()):ApprovalSnapshot {
+export function prepareApproval(saved:SavedReview,input:ApprovalInput&{invoiceNumber:string},actor:string,config:ApprovalConfig,now=new Date()):ApprovalSnapshot {
   requireInvoiceOwner(actor,config);
   if(input.confirmed!==true||!INVOICE_UUID.test(input.bookingId)||!Number.isSafeInteger(input.revision)||input.revision!==saved.revision||input.revision<1||saved.snapshot.booking.id!==input.bookingId)fail('Draft revision changed; refresh and review',409);
   const age=now.getTime()-Date.parse(saved.updatedAt);
   if(!Number.isFinite(age)||age<0||(!saved.snapshot.pricingSnapshot&&age>24*60*60*1000))fail('Saved review expired; save a fresh reviewed estimate',409);
-  if(!/^\d{4}$/.test(input.invoiceNumber)||!/^\d{4}$/.test(config.manualNumberFloor??'')||Number(input.invoiceNumber)<=Number(config.manualNumberFloor))fail('Invoice number must follow the verified manual Canva sequence');
+  if(!/^\d{4}$/.test(input.invoiceNumber))fail('Invalid assigned invoice number');
   const review=validateApprovalPricing(saved.snapshot);
   if(review.transport&&(!input.transportVerified||!input.fuelVerified))fail('Verify actual kennel/Bawli/customer driving access and local fuel rate');
   requireFreshTransportEvidence(review,now);

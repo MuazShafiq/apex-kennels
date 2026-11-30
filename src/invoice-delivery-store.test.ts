@@ -11,7 +11,7 @@ const pdf=new TextEncoder().encode('%PDF-'+'.'.repeat(1200));
 function fixture(){
   const now=new Date();
   const review=makeReviewSnapshot(prepareStaffDraftReview({bookingId:id,customerName:'Synthetic Test Only',petNames:'Synthetic Dog',petCount:1,startDate:'2026-11-15',endDate:'2026-11-17',status:'requested',cameraCageRequested:false,transportRequested:false,synthetic:false},'daily'));
-  const snapshot=prepareApproval({snapshot:review,revision:1,updatedBy:owner,updatedAt:now.toISOString()},{bookingId:id,revision:1,invoiceNumber:'0101',confirmed:true,transportVerified:false,fuelVerified:false,consent:{phone:'03001234567',purpose:'invoice_pdf',consentedAt:now.toISOString(),evidence:'Synthetic consent fixture'}},owner,{enabled:'true',ownerEmail:owner,manualNumberFloor:'0100',bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})},now);
+  const snapshot=prepareApproval({snapshot:review,revision:1,updatedBy:owner,updatedAt:now.toISOString()},{bookingId:id,revision:1,invoiceNumber:'0101',confirmed:true,transportVerified:false,fuelVerified:false,consent:{phone:'03001234567',purpose:'invoice_pdf',consentedAt:now.toISOString(),evidence:'Synthetic consent fixture'}},owner,{enabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})},now);
   return {snapshot,status:'issued',invoice_number:'0101',pdf_bytes:pdf,pdf_sha256:createHash('sha256').update(pdf).digest('hex')};
 }
 function dbFixture(row:ReturnType<typeof fixture>,recipient='923001234567'){

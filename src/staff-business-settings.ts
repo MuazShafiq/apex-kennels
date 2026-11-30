@@ -1,4 +1,5 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
+import {lastInvoiceNumber,nextInvoiceNumber} from './invoice-number.ts';
 import {karachiDay, scheduledCard, type CardDraft} from './rate-card.ts';
 import {
   publishRateCard, readBusinessSettings, RateCardMutationError, withdrawRateCard,
@@ -53,8 +54,7 @@ function json(body: unknown, status = 200, headers: Record<string,string> = {}):
 function renderBusinessSettings(settings: Settings, email: string, token: string, owner: boolean, invoice: ApprovalConfig): string {
   const {now, current, cards, impact, highestReservedNumber} = settings;
   const scheduled = scheduledCard(cards, now);
-  const floor = invoice.manualNumberFloor ?? '';
-  const nextNumber = /^\d{4}$/.test(floor) ? Math.max(highestReservedNumber, Number(floor))+1 : null;
+  const nextNumber = nextInvoiceNumber(highestReservedNumber);
   const payment = maskedConfiguredPayment(invoice);
   const canPublish = owner && !!token;
   const invoiceOwner = isStaffOperationalOwner(email, invoice.ownerEmail, invoice.additionalOwnerEmails);
@@ -115,7 +115,7 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<dl class="settings-facts"><dt>Route points</dt><dd>Every saved route keeps the kennel entrance, Bawli waypoint and confirmed gate points it used.</dd><dt>Fuel baseline</dt><dd>National price excluding Islamabad pump freight. Tolls and driver time are excluded.</dd></dl>'
     +'<div class="settings-example"><strong>Worked example · 82.6 km</strong><p id="transport-example" aria-live="polite">Waiting for a fuel price.</p></div></section>'
     +'<section id="invoices"><h2>Invoices &amp; payments</h2><dl>'
-    +'<dt>Next invoice number</dt><dd>'+(nextNumber===null?'Awaiting verified Canva sequence':nextNumber>9999?'Sequence exhausted':String(nextNumber).padStart(4,'0')+' · numbers are never reused')+'</dd>'
+    +'<dt>Next invoice number</dt><dd>'+(nextNumber>lastInvoiceNumber?'Sequence exhausted':String(nextNumber).padStart(4,'0')+' · numbers are never reused')+'</dd>'
     +'<dt>Payment details</dt><dd>'+escapeHtml(payment??'Awaiting verified payment details')+'</dd>'
     +'<dt>Invoice approval</dt><dd>'+(invoice.enabled==='true'?'Enabled':'Off')+'</dd>'
     +'<dt>Invoice issuance</dt><dd>'+(invoice.enabled==='true'&&invoice.issuanceEnabled==='true'?'Enabled':'Off')+'</dd>'

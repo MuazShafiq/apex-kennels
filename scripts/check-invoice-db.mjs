@@ -26,15 +26,14 @@ export async function runInvoiceDbChecks({dbUrl,database,applySchema=true,client
 const db=clientFactory(dbUrl);await db.connect();
 const factory=clientFactory;
 const owner='owner@example.test';
-const config={enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,manualNumberFloor:'0100',
+const config={enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,
   bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})};
 const deliveryConfig={enabled:'true',accessToken:'synthetic-test-token-'.repeat(3),phoneNumberId:'123456789012',apiVersion:'v24.0',template:'synthetic_invoice_pdf',language:'en_US'};
 const secret='synthetic-webhook-signing-secret-only';
 const recipient='923000000000';
 const template=new Uint8Array(await readFile(new URL('../public/invoice/branded-artwork.pdf',import.meta.url)));
-let checks=0;let nextNumber=101;
+let checks=0;
 const pass=name=>{checks++;console.log('PASS '+name);};
-const freshNumber=()=>String(nextNumber++).padStart(4,'0');
 async function fixture({consent=true,synthetic=false,deliveryRequested=consent&&!synthetic,
   customerName='Database Fixture Owner',petNames='Synthetic Example Dog',externalResponseId}={}){
   const bookingId=randomUUID(),customerId=randomUUID(),petId=randomUUID();
@@ -48,7 +47,7 @@ async function fixture({consent=true,synthetic=false,deliveryRequested=consent&&
   await db.query('INSERT INTO public.booking_form_details(booking_id,camera_cage_requested,pickup_dropoff_requested) VALUES($1,false,false)',[bookingId]);
   const snapshot=makeReviewSnapshot(prepareStaffDraftReview(source,'daily'));
   await db.query('INSERT INTO public.invoice_draft_reviews(booking_id,snapshot,revision,updated_by) VALUES($1,$2::jsonb,1,$3)',[bookingId,JSON.stringify(snapshot),owner]);
-  return {bookingId,revision:1,invoiceNumber:freshNumber(),confirmed:true,transportVerified:false,fuelVerified:false,deliveryRequested,
+  return {bookingId,revision:1,confirmed:true,transportVerified:false,fuelVerified:false,deliveryRequested,
     ...(consent?{consent:{phone:recipient,purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic explicit invoice PDF consent fixture'}}:{})};
 }
 const approve=input=>approveInvoice(dbUrl,input,owner,config,factory);
@@ -97,6 +96,7 @@ try{
   const edited=await db.query('SELECT snapshot,revision FROM public.invoice_draft_reviews WHERE booking_id=$1',[editInput.bookingId]);
   assert.equal(edited.rows[0].snapshot.quote.totalPkr,1900);assert.equal(edited.rows[0].snapshot.ownerOverride.sourceQuote.totalPkr,7500);
   const frozenEdited=await approve({...editInput,revision:2});
+  assert.equal(frozenEdited.snapshot.invoiceNumber,'2300');
   await assert.rejects(saveOwnerInvoiceEdit(dbUrl,editInput.bookingId,2,manualRows,'reset',owner,config,factory),/frozen/);
   const editPdf=await renderBrandedApprovedPdf(frozenEdited.snapshot,template);
   await issueInvoice(dbUrl,frozenEdited.id,owner,config,editPdf,factory);
@@ -121,11 +121,11 @@ try{
   assert.equal(approvals[0].id,approvals[1].id);
   assert.equal((await db.query('SELECT count(*)::integer AS n FROM public.invoice_approval_audit WHERE invoice_id=$1',[approvals[0].id])).rows[0].n,1);
   pass('concurrent duplicate approval produces one invoice and one audit');
-  const a=await fixture(),b=await fixture();b.invoiceNumber=a.invoiceNumber;
-  const collision=await Promise.allSettled([approve(a),approve(b)]);
-  assert.equal(collision.filter(x=>x.status==='fulfilled').length,1);
-  assert.equal(collision.filter(x=>x.status==='rejected').length,1);
-  pass('concurrent invoice number collision rejects one reservation');
+  const a=await fixture(),b=await fixture();
+  const concurrent=await Promise.all([approve(a),approve(b)]);
+  const preceding=Number(approvals[0].snapshot.invoiceNumber);
+  assert.deepEqual(concurrent.map(result=>Number(result.snapshot.invoiceNumber)).sort((x,y)=>x-y),[preceding+1,preceding+2]);
+  pass('concurrent approvals reserve consecutive, distinct invoice numbers');
 
   const stale=await fixture();
   await assert.rejects(approve({...stale,revision:2}),/revision/);

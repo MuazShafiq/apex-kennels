@@ -22,8 +22,8 @@ import {parseNotifiedPetrolRate,FUEL_SOURCE} from './islamabad-petrol-rate.ts';
 const now=new Date('2026-11-15T05:00:00Z');
 const owner='owner@example.test',id='123e4567-e89b-42d3-a456-426614174001';
 const booking:StaffInvoiceSource={bookingId:id,customerName:'Invoice Fixture Owner',petNames:'Example Dog',petCount:1,startDate:'2026-11-15',endDate:'2026-11-17',status:'requested',cameraCageRequested:false,transportRequested:false,synthetic:true};
-const config:ApprovalConfig={enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,manualNumberFloor:'0100',bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})};
-const input:ApprovalInput={bookingId:id,revision:1,invoiceNumber:'0101',confirmed:true,transportVerified:false,fuelVerified:false};
+const config:ApprovalConfig={enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})};
+const input:ApprovalInput&{invoiceNumber:string}={bookingId:id,revision:1,invoiceNumber:'2300',confirmed:true,transportVerified:false,fuelVerified:false};
 function saved():SavedReview{return {snapshot:makeReviewSnapshot(prepareStaffDraftReview(booking,'daily')),revision:1,updatedBy:owner,updatedAt:now.toISOString()};}
 function transportedSaved(time=now,price=300):SavedReview{
   const s=saved();s.updatedAt=time.toISOString();
@@ -39,12 +39,11 @@ test('invoice approval is owner-only and all mutation flags default closed',()=>
   assert.throws(()=>prepareApproval(saved(),input,'staff@example.test',config,now),/configured invoice owner/);
   assert.throws(()=>requireInvoiceOwner(owner,{...config,issuanceEnabled:undefined},true),/disabled/);
 });
-test('approval rejects expired and modified revisions, missing bank and invalid sequence',()=>{
+test('approval rejects expired and modified revisions, missing bank and invalid assigned number',()=>{
   assert.throws(()=>prepareApproval(saved(),{...input,revision:2},owner,config,now),/revision/);
   assert.throws(()=>prepareApproval({...saved(),updatedAt:'2026-11-13T00:00:00Z'},input,owner,config,now),/expired/);
   assert.throws(()=>prepareApproval(saved(),input,owner,{...config,bankDetailsJson:undefined},now),/payment/);
-  assert.throws(()=>prepareApproval(saved(),input,owner,{...config,manualNumberFloor:undefined},now),/sequence/);
-  assert.throws(()=>prepareApproval(saved(),{...input,invoiceNumber:'0100'},owner,config,now),/sequence/);
+  assert.throws(()=>prepareApproval(saved(),{...input,invoiceNumber:'00'},owner,config,now),/assigned invoice number/);
 });
 test('immutable monetary snapshot preserves customer-safe fields and exact consent evidence',()=>{
   const source=saved();
@@ -72,7 +71,7 @@ test('Postgres jsonb object key ordering does not change approval pricing',()=>{
   const s=reorder(saved()) as SavedReview;
   assert.equal(prepareApproval(s,input,owner,config,now).review.quote.totalPkr,7500);
 });
-function fakeDb(options:{existing?:Record<string,unknown>;numberUsed?:boolean;changed?:boolean;cameraChanged?:boolean;error?:string;snapshot?:SavedReview;pin?:Record<string,unknown>;synthetic?:boolean;sourceSynthetic?:boolean;deliveryRequested?:boolean}={}){
+function fakeDb(options:{existing?:Record<string,unknown>;highestReserved?:number;changed?:boolean;cameraChanged?:boolean;error?:string;snapshot?:SavedReview;pin?:Record<string,unknown>;synthetic?:boolean;sourceSynthetic?:boolean;deliveryRequested?:boolean}={}){
   const calls:{sql:string;params?:unknown[]}[]=[];
   const s=options.snapshot??saved();s.updatedAt=new Date().toISOString();
   if(options.synthetic!==undefined)s.snapshot.booking.synthetic=options.synthetic;
@@ -85,11 +84,10 @@ function fakeDb(options:{existing?:Record<string,unknown>;numberUsed?:boolean;ch
     if(sql.includes('FROM public.booking_transport_locations'))return {rows:options.pin?[options.pin]:[]};
     if(sql.includes('FROM public.invoice_draft_reviews'))return {rows:[{snapshot:s.snapshot,revision:1,updated_by:owner,updated_at:s.updatedAt}]};
     if(sql.includes('WHERE booking_id=$1'))return {rows:options.existing?[options.existing]:[]};
-    if(sql.includes('UNION ALL'))return {rows:options.numberUsed?[{invoice_number:'0101'}]:[]};
-    if(sql.includes('MAX('))return {rows:[{last_number:100}]};
+    if(sql.includes('AS last_number'))return {rows:[{last_number:options.highestReserved??null}]};
     if(sql.includes('WHERE id=$1 FOR UPDATE'))return {rows:[options.existing??row]};
     if(sql.startsWith('UPDATE public.approved_invoices'))return {rows:[{...row,status:'issued',pdf_sha256:params?.[2],issued_at:new Date().toISOString()}]};
-    if(sql.startsWith('INSERT INTO public.approved_invoices'))return {rows:[row]};
+    if(sql.startsWith('INSERT INTO public.approved_invoices'))return {rows:[{...row,snapshot:JSON.parse(String(params?.[2]))}]};
     if(sql.startsWith('INSERT INTO public.invoice_delivery_outbox'))return {rows:[{invoice_id:id}]};
     return {rows:[]};
   }};
@@ -99,17 +97,29 @@ test('store serializes numbering and locks saved revision before insert; commits
   const {db,calls}=fakeDb();
   const result=await approveInvoice('synthetic://no-database',input,owner,config,()=>db);
   assert.equal(result.status,'approved');
+  assert.equal(result.snapshot.invoiceNumber,'2300');
+  const reservation=calls.findIndex(c=>c.sql.includes('AS last_number'));
+  assert.ok(reservation>calls.findIndex(c=>c.sql.includes('pg_advisory_xact_lock')));
+  assert.equal(calls.find(c=>c.sql.startsWith('INSERT INTO public.approved_invoices'))?.params?.[1],'2300');
   assert.ok(calls.some(c=>c.sql.includes('pg_advisory_xact_lock')));
   assert.ok(calls.some(c=>c.sql.includes('invoice_draft_reviews')&&c.sql.includes('FOR UPDATE')));
   assert.ok(calls.some(c=>c.sql.includes('invoice_approval_audit')));
   assert.equal(calls.at(-1)?.sql,'COMMIT');
 });
-test('duplicate invoice number, modified booking and audit write failure roll back',async()=>{
-  for(const options of [{numberUsed:true},{changed:true},{cameraChanged:true},{error:'invoice_approval_audit'}]){
+test('exhausted numbering, modified booking and audit write failure roll back',async()=>{
+  for(const options of [{highestReserved:9999},{changed:true},{cameraChanged:true},{error:'invoice_approval_audit'}]){
     const {db,calls}=fakeDb(options);
     await assert.rejects(approveInvoice('synthetic://no-database',input,owner,config,()=>db));
     assert.equal(calls.at(-1)?.sql,'ROLLBACK');
   }
+});
+test('allocation advances across the combined reservation ledger',async()=>{
+  const {db,calls}=fakeDb({highestReserved:2307});
+  const invoice=await approveInvoice('synthetic://no-database',input,owner,config,()=>db);
+  assert.equal(invoice.snapshot.invoiceNumber,'2308');
+  const lookup=calls.find(call=>call.sql.includes('AS last_number'))?.sql??'';
+  for(const table of ['invoices','approved_invoices','invoice_corrections'])
+    assert.ok(lookup.includes('FROM public.'+table));
 });
 test('duplicate approvals return the immutable prior invoice and never insert twice',async()=>{
   const original=fakeDb();const {db,calls}=fakeDb({existing:original.row});

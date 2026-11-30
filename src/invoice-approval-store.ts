@@ -2,6 +2,7 @@ import {lockUncorrectedInvoice} from './invoice-correction.ts';
 import {Client} from '@neondatabase/serverless';
 import {isSyntheticBooking} from './synthetic-booking.ts';
 import {createHash} from 'node:crypto';
+import {highestReservedInvoiceNumberSql,lastInvoiceNumber,lockInvoiceNumberSql,nextInvoiceNumber} from './invoice-number.ts';
 import {InvoiceApprovalError,INVOICE_UUID,prepareApproval,requireFreshTransportEvidence,requireInvoiceOwner,validateApprovalSnapshot,type ApprovalConfig,type ApprovalInput,type ApprovedInvoice} from './invoice-approval.ts';
 import type {SavedReview} from './staff-saved-review.ts';
 
@@ -24,7 +25,7 @@ export async function approveInvoice(databaseUrl:string,input:ApprovalInput,acto
   if(!INVOICE_UUID.test(input.bookingId))throw new InvoiceApprovalError('Invalid booking reference',400);
   try{return await transaction(databaseUrl,async db=>{
     // All invoice approvals serialize sequence allocation, including different bookings.
-    await db.query("SELECT pg_advisory_xact_lock(617340024)");
+    await db.query(lockInvoiceNumberSql);
     // Lock related source rows before reading the pricing inputs. Locking the
     // parent also serializes additions to its FK-backed pet/detail records.
     await db.query('SELECT id FROM public.booking_requests WHERE id=$1 FOR UPDATE',[input.bookingId]);
@@ -43,7 +44,18 @@ export async function approveInvoice(databaseUrl:string,input:ApprovalInput,acto
     const result=await db.query('SELECT snapshot,revision,updated_by,updated_at::text FROM public.invoice_draft_reviews WHERE booking_id=$1 FOR UPDATE',[input.bookingId]);
     const row=result.rows[0];if(!row)throw new InvoiceApprovalError('Save a reviewed estimate first');
     const saved:SavedReview={snapshot:row.snapshot as SavedReview['snapshot'],revision:Number(row.revision),updatedBy:String(row.updated_by),updatedAt:String(row.updated_at)};
-    const snapshot=prepareApproval(saved,input,actor,config);
+    const existing=await db.query('SELECT '+columns+' FROM public.approved_invoices WHERE booking_id=$1',[input.bookingId]);
+    const prior=existing.rows[0]?decode(existing.rows[0] as Row):null;
+    if(prior&&(prior.snapshot.reviewRevision!==input.revision||prior.snapshot.approvedBy!==actor))
+      throw new InvoiceApprovalError('Booking already has an immutable invoice');
+    let invoiceNumber=prior?.snapshot.invoiceNumber;
+    if(!invoiceNumber){
+      const latest=await db.query('SELECT ('+highestReservedInvoiceNumberSql+') AS last_number');
+      const next=nextInvoiceNumber(Number(latest.rows[0]?.last_number??0));
+      if(next>lastInvoiceNumber)throw new InvoiceApprovalError('Four-digit invoice sequence exhausted');
+      invoiceNumber=String(next);
+    }
+    const snapshot=prepareApproval(saved,{...input,invoiceNumber},actor,config);
     const review=snapshot.review,sourceQuote=review.ownerOverride?.sourceQuote??review.quote;
     const boarding=sourceQuote.lines.filter(line=>line.label==='Standard boarding'||line.label==='Camera cage boarding');
     const petCount=boarding.reduce((total,line)=>total+line.quantity,0)/sourceQuote.billedDays;
@@ -73,17 +85,8 @@ export async function approveInvoice(databaseUrl:string,input:ApprovalInput,acto
          (separate&&(pin.service!=='both'||Number(pin.dropoff_latitude)!==dropoff.lat||Number(pin.dropoff_longitude)!==dropoff.lon))||
          (!separate&&!!route.dropoffPin))throw new InvoiceApprovalError('Transport gates or service changed; save a fresh reviewed estimate');
     }
-    const existing=await db.query('SELECT '+columns+' FROM public.approved_invoices WHERE booking_id=$1',[input.bookingId]);
-    if(existing.rows[0]){
-      const prior=decode(existing.rows[0] as Row);
-      if(prior.snapshot.reviewRevision!==input.revision||prior.snapshot.invoiceNumber!==input.invoiceNumber||prior.snapshot.approvedBy!==actor)throw new InvoiceApprovalError('Booking already has an immutable invoice');
-      return prior;
-    }
-    const used=await db.query("SELECT invoice_number FROM public.invoices WHERE invoice_number=$1 UNION ALL SELECT invoice_number FROM public.approved_invoices WHERE invoice_number=$1 UNION ALL SELECT replacement_number FROM public.invoice_corrections WHERE replacement_number=$1",[input.invoiceNumber]);
-    if(used.rows.length)throw new InvoiceApprovalError('Invoice number is already reserved');
-    const latest=await db.query("SELECT MAX(invoice_number::integer) AS last_number FROM (SELECT invoice_number FROM public.approved_invoices UNION ALL SELECT invoice_number FROM public.invoices WHERE invoice_number ~ '^[0-9]{4}$' UNION ALL SELECT replacement_number FROM public.invoice_corrections WHERE replacement_number IS NOT NULL) AS reserved");
-    if(Number(input.invoiceNumber)<=Number(latest.rows[0]?.last_number??0))throw new InvoiceApprovalError('Invoice number precedes a reserved number');
-    const inserted=await db.query('INSERT INTO public.approved_invoices(booking_id,invoice_number,snapshot) VALUES($1,$2,$3::jsonb) RETURNING '+columns,[input.bookingId,input.invoiceNumber,JSON.stringify(snapshot)]);
+    if(prior)return prior;
+    const inserted=await db.query('INSERT INTO public.approved_invoices(booking_id,invoice_number,snapshot) VALUES($1,$2,$3::jsonb) RETURNING '+columns,[input.bookingId,invoiceNumber,JSON.stringify(snapshot)]);
     const invoice=decode(inserted.rows[0] as Row);
     await db.query("INSERT INTO public.invoice_approval_audit(invoice_id,action,actor) VALUES($1,'approved',$2)",[invoice.id,actor]);
     return invoice;

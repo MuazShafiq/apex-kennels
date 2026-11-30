@@ -211,7 +211,7 @@ Suggested decision record (not a recorded approval):
 
 - #78: existing Access policy and positive staff acceptance are evidenced, as are anonymous/forged assertion denials. Still test a **valid signed-in identity outside the exact allowlist** and record denial without extracting JWTs, altering policy or exposing booking data.
 - Authorized staff must verify the actual kennel entrance, Bawli driving access in both directions, customer gates and independent full driving loops; validate the current local pump fuel/exception basis. Transport remains review-only. National petrol notices are baseline evidence, not a pump-price verification.
-- Confirm exact invoice approver identity, current manual four-digit invoice number and coordination with manual issuance; configure Fatima's payment details through the protected channel. Keep bank/account/contact information out of Git/issues. The Canva template remains unchanged.
+- Confirm the exact invoice approver identity and configure Fatima's existing payment details through the protected channel. The automated sequence starts at 2300 and advances past recorded reservations. Keep bank/account/contact information out of Git/issues. The Canva template remains unchanged.
 
 ## Database and provider release
 

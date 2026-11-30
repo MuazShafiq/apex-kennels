@@ -269,13 +269,15 @@ try{
      }
    }
    if(label==='approval'){
-     await page.locator('#invoiceNumber').focus();
-     assert(await page.locator('#invoiceNumber').evaluate(el=>el===document.activeElement),name+' approval number cannot receive focus');
-     assert(await page.getByLabel('Four-digit invoice number').count()===1,name+' invoice label missing');
+     const approvalConfirm=page.locator('input[name="confirmed"]');
+     await approvalConfirm.focus();
+     assert(await approvalConfirm.evaluate(el=>el===document.activeElement),name+' approval confirmation cannot receive focus');
+     assert(await page.locator('input[name="invoiceNumber"]').count()===0,name+' approval asks for a manual invoice number');
+     assert(await page.getByText(/Approval assigns the next invoice number/).isVisible(),name+' automatic-number explanation missing');
      const checks=await page.locator('.check').evaluateAll(nodes=>nodes.map(node=>{const a=node.querySelector('input').getBoundingClientRect(),b=node.querySelector('span').getBoundingClientRect();return {right:a.right,left:b.left};}));
      assert(checks.every(x=>x.right<=x.left),name+' approval checkbox overlaps label');
      await page.getByRole('button',{name:'Approve snapshot'}).click();
-     assert(await page.locator('#invoiceNumber').evaluate(el=>!el.validity.valid),name+' empty invoice number accepted');
+     assert(await approvalConfirm.evaluate(el=>!el.validity.valid),name+' unconfirmed approval accepted');
    }
    await page.screenshot({path:'mobile-'+name+'-'+label+'.png',fullPage:label!=='book'});
    results.push({viewport:name,page:label,...size});

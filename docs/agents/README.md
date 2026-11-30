@@ -5,7 +5,7 @@
 | `cc-umer` | Claude Code account-specific wrapper | Routine engineering and coordination |
 | `cc-muaz` | Claude Code account-specific wrapper | Design lane |
 | `cdx-18` | Codex CLI, `~/.codex-18` | Primary Codex |
-| `cdx-74` | Codex CLI, `~/.codex-74` | Secondary Codex; invoice-approval task owner |
+| `cdx-74` | Codex CLI, `~/.codex-74` | Secondary Codex |
 
 ## Install Windows Codex launchers
 
@@ -42,14 +42,18 @@ All additional Codex CLI arguments pass through; the launcher restores inherited
 
 Model routing is documented in [ROUTING.md](ROUTING.md). Use **GPT-6 Luna** Low/Medium for routine tasks, **GPT-6.1 Terra** Medium selectively for visual/browser and invoice/document layout QA, and **GPT-6.2 Sol** Medium/High for substantial engineering and difficult security/debugging work.
 
-Examples using **one explicitly selected agent**, not both accounts at once:
+Choose one authorized account. The following examples use the installed Codex configuration overlays in that account's home directory.
 
 ```powershell
-cdx-18 --model gpt-6.2-sol
-cdx-18 --model gpt-6.1-terra
+cdx-18                 # Luna Low for routine work
+cdx-18 -p build        # Sol Medium for substantial engineering
+cdx-18 -p deep         # Sol High for security and hard debugging
+cdx-18 -p visual       # Terra Medium for visual QA
 ```
 
-Use `cdx-74` instead only when that is the account you selected. Model IDs and access are subject to the actual authenticated Codex CLI; check its displayed model and reasoning effort. This repository **does not** override existing `~/.codex-18/config.toml` or `~/.codex-74/config.toml`, change already-running sessions, silently fall back to GPT-6.1 Sol, or launch extra agents. A CLI launch command or explicitly selected model in-session is required for an actual model change. No API-key billing is required or authorized.
+The overlays select Standard. If a PowerShell profile fails to load, use the already installed `cdx-18.cmd` or `cdx-74.cmd` under `~/.codex-launchers` with the same arguments. Model selection in a live conversation uses that client's picker.
+
+Use the corresponding `cdx-74` commands when that is the selected account. Launchers read the selected home's configuration, and the client controls running sessions. Check the displayed model and effort after changing route. The existing model exclusions and subscription-only authorization apply.
 
 
 ## What conversations are actually shared?

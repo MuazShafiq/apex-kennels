@@ -565,28 +565,6 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Stacked dog names in the existing Stay Summary heading and allowed long names to wrap. Restored the original visible Space and Rate rows and removed the per-dog pricing rows. The shared desktop/mobile ticket and booking totals use the existing calculation.
 - Extended the booking browser regression to cover a 320px layout, an unbroken long name, aggregate pricing and the desktop card. cdx-18 owns the closed production readback and the next bounded canary.
 
-### 2026-11-29 | cdx-18 | Post-cutover legacy endpoint retirement draft
-
-- Prepared a separate retirement branch from 6165ae5. Removes the legacy /api/ingest route and deployment-time intake token provisioning, while preserving native booking, the independent email feed, existing records and the existing archive/rollback path. Closed and live smoke scripts assert 404 for the retired route.
-- The Form credential helper requires live native booking, the closed redirect message, disabled legacy settings, zero legacy triggers and a 404 from the retired Worker route. Added synthetic refusal and rollback coverage. Updated the manual closed deployment guard to refuse source config with booking set true.
-- Local typecheck, 365 tests, Wrangler dry-run, 37 monitor/gateway tests, Form syntax and PowerShell deploy fixtures passed. No production deploy, legacy Form test, trigger change, credential change or message. cdx-18 owns the native canary and the post-acceptance retirement order.
-
-### 2026-11-29 | cdx-18 | Final eligible Form ledger reconciliation
-
-- The retirement draft now checks every eligible Form response from the original live activation cutoff with a separate final cursor. Each authenticated intake 200 or 201 advances the cursor. Conflicts and failed delivery stop the batch for private investigation. Normal scheduled recovery keeps its original cursor for rollback. Triggers remain enabled until a final recheck finds zero pending responses.
-- The isolated fixture demonstrated a missing response before the recurring recovery cursor, an interruption among equal-timestamp responses, idempotent readback of existing records and exclusion of pre-activation history. All 366 tests, typecheck, Form syntax and Worker dry-run passed. No production Form test, message, deployment or activation. cdx-18 owns the coordinated native canary.
-
-### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
-
-- The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.
-
-### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
-
-- Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.
-
-### 2026-11-29 | cdx-18 | Retirement draft release order
-
-- Prepared the retirement branch on the persistent booking draft while retaining the post-retirement monitor. After native activation is in production main and the live version is verified, retarget the retirement draft to main and confirm the release diff excludes initial activation. cdx-18 owns the release.
 ### 2026-11-29 | cdx-18 | Closed preview and Stage 2 release contracts
 
 - Heading-only correction merged at 6165ae5. Live canonical Pages passed WebKit at 320px and Chromium desktop. Names were stacked in the existing heading with the original Space/Rate rows and subtotal. Background operation prepared inactive booking-only candidate eaf879f7-821a-4f37-b34c-030cd1151a02 and rehearsed closure on serving baseline 86d3ff5a-e64b-4df3-8713-671e511e81d9. No second temporary activation while the founder is away.
@@ -619,6 +597,49 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Extended the existing Access app with `/staff` and `/staff/*` on canonical Pages, then deployed #136's gateway as `b8bf87af-db57-4af3-b249-16fcee4c54fb`. Prior Pages deployment `e62cbee1-59ea-491c-9377-8e6c8686a685` is the closed rollback target. Signed-out and forged-header smoke, public endpoint checks and immutable deployment staff 404 passed. The founder session read back no-store pages for the queue, detail, Settings, Owner alerts, and Studio including its bootstrap and protected script. Old Worker URLs continue to work. Fatima's own acceptance and a valid unallowlisted identity check are still open.
 - Meta saved the shared callback on isolated preview `eaa9d651-28da-4b18-a50c-82eef8a2e1fc` with an exact challenge echo and subscribed `messages` v27.0. Neither the serving staging Worker nor production webhook configuration was changed. Meta's sample dialog stayed loading and did not establish signed delivery or persistence. The invoice template remained In review. No outbound message, provider spend or sender registration was performed.
 - Aligned Run sheet, booking detail, staff navigation, and Business Settings with the local approved handoff. The detail uses actual saved estimates and the settings example requires validated rate data. No booking or invoice was modified to verify the design. cdx-74 retains rollout responsibility.
+
+### 2026-11-30 | cdx-74 | Deployed staff design and authorization follow-up
+
+- #137 merged at `a1023fa`. Worker deployment `2c0a7918-ce3e-4d2f-864f-969b7dd2371f` serves `10688c83-afe7-42bd-a60c-a70b969be94f` at 100%. Node 22/24, Workers build, 48 browser layouts, and closed production smoke passed. Authenticated Pages readback confirmed the seven-day strip, working detail and Run sheet links with filter state, the mobile nameplate, owner Settings and an authoritative fuel-baseline HTTP 200. Protected draft and saved PDF readback returned 200 without writes. Production bookings remain closed. Form intake and owner and approved staff bindings are present. Financial and messaging activation flags are absent.
+- Both hosts redirected anonymous and invalid-assertion staff requests to the existing Access team. Prior Worker Access acceptance stands. The founder confirmed no controlled outside identity is available. Authenticated unallowlisted denial on Pages remains pending. The gateway suite now exercises the real Worker verifier with valid synthetic RSA assertions, including denial before DB reads for signed but unallowlisted, tampered, expired and wrong-audience assertions.
+- Matched the Studio host header with the local design. Locked edits from the start of the rate refresh before export. A loopback browser check confirmed the editor stays inert during that read, a newer rate is used consistently for the PNG and its audit, and failure unlocks the editor. No production export was created.
+
+### 2026-11-30 | cdx-74 | Staff booking tabs and future release drafts
+
+- #138 merged at `968fd09` and is serving Worker `551331ce-6e1d-4824-8620-dcbf65129d97` at 100%. Main checks and fresh closed production smoke passed. Both owner bindings are present, booking is false and all four financial or WhatsApp flags are absent.
+- The protected booking detail now uses query links for Overview, Transport, Estimate and History, with existing fragment links still supported. Transport calculation, stale-quote confirmation and saved review reuse the existing validation and persistence. Estimate uses the saved monetary snapshot until explicitly repriced. Legacy draft and transport bookmarks route to their tabs when Stage 2 is on, while direct PDF links and legacy POST endpoints retain their existing handlers. Quote, saved revision and version checks were exercised with synthetic fixtures.
+- Drafts #130 (`c8cc1ea`) and #131 (`a01d4ea`) were reconciled to carry the Pages Access, founder owner-role and Stage 2 changes. Both draft previews and GitHub checks passed. The release branches did not activate native booking or retire the Form. Retire the legacy route only after the Form drain and native cutover are verified.
+- Meta's invoice template still shows In review. The owner alert template draft uses one synthetic booking reference and the protected Pages link. Meta kept Submit for review disabled. The dashboard's signed sample remained unavailable. The isolated callback directly rejected an invalid signature with 403 and the production callback remained unconfigured (503).
+- Fast-forwarded clean local `main` to `968fd09`. A failed install in a retirement worktree reached a shared junction. Restored missing generated dependencies and verified TypeScript in the shared target without modifying tracked files. cdx-74 owns rollout and remaining provider and owner coordination.
+
+### 2026-11-30 | cdx-74 | Engineering usage audit across three repositories
+
+- Read allowed aggregate counters from local Codex rollouts for 14–30 Nov. The three projects accounted for 9,811 measured responses. Both launchers resolved to Sol Medium at Standard before the change. Long root sessions carried most context, with an Apex request peak of 448,246 input tokens and five recorded compactions in cdx-18 Apex. Most input was cached. Tool call counts include repeated PR polling. They cannot determine subscription charge or which test repeats were necessary.
+- Moved the existing release-history body into a separate historical brief and stopped loading the 140 KB historical thread at every startup. Added exact-candidate evidence reuse, one watcher, and task-shaped delegation to the SOP. Both local Codex profiles now default to Luna Low at Standard and have explicit build, deep and visual overlays. Credentials, model exclusions and activation boundaries remain under the existing rules.
+- The installed Graphify query was useful for cross-module discovery in hungUP, with 214 TypeScript or SQL paths changed since the graph commit. Serena indexed the intended Apex and hungUP files using the existing TypeScript server. Neither Codex launcher exposed Serena MCP. Keep scoped tools optional and avoid automatic indexing or paid extraction. No product runtime change.
+
+### 2026-11-29 | cdx-18 | Post-cutover legacy endpoint retirement draft
+
+- Prepared a separate retirement branch from 6165ae5. Removes the legacy /api/ingest route and deployment-time intake token provisioning, while preserving native booking, the independent email feed, existing records and the existing archive/rollback path. Closed and live smoke scripts assert 404 for the retired route.
+- The Form credential helper requires live native booking, the closed redirect message, disabled legacy settings, zero legacy triggers and a 404 from the retired Worker route. Added synthetic refusal and rollback coverage. Updated the manual closed deployment guard to refuse source config with booking set true.
+- Local typecheck, 365 tests, Wrangler dry-run, 37 monitor/gateway tests, Form syntax and PowerShell deploy fixtures passed. No production deploy, legacy Form test, trigger change, credential change or message. cdx-18 owns the native canary and the post-acceptance retirement order.
+
+### 2026-11-29 | cdx-18 | Final eligible Form ledger reconciliation
+
+- The retirement draft now checks every eligible Form response from the original live activation cutoff with a separate final cursor. Each authenticated intake 200 or 201 advances the cursor. Conflicts and failed delivery stop the batch for private investigation. Normal scheduled recovery keeps its original cursor for rollback. Triggers remain enabled until a final recheck finds zero pending responses.
+- The isolated fixture demonstrated a missing response before the recurring recovery cursor, an interruption among equal-timestamp responses, idempotent readback of existing records and exclusion of pre-activation history. All 366 tests, typecheck, Form syntax and Worker dry-run passed. No production Form test, message, deployment or activation. cdx-18 owns the coordinated native canary.
+
+### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
+
+- The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.
+
+### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
+
+- Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.
+
+### 2026-11-29 | cdx-18 | Retirement draft release order
+
+- Prepared the retirement branch on the persistent booking draft while retaining the post-retirement monitor. After native activation is in production main and the live version is verified, retarget the retirement draft to main and confirm the release diff excludes initial activation. cdx-18 owns the release.
 
 ### 2026-11-30 | cdx-74 | Future native booking activation draft
 

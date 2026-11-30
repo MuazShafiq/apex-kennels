@@ -94,6 +94,24 @@ test('safe two-hop Maps short redirect still stops at exact marker',async()=>{
   assert.equal(urls.length,2);
 });
 
+test('Android-format share links distinguish coordinate pins from opaque named places',async()=>{
+  const androidLink=short+'?g_st=ac';
+  const dropped='https://www.google.com/maps/place/33%C2%B041%2750.6%22N+73%C2%B001%2754.0%22E/@33.697381,73.0290981,17z/data=!3m1!4b1!4m4!3m3!8m2!3d33.697381!4d73.031673!18m1!1e1?entry=tts&g_st=ac';
+  const named='https://www.google.com/maps/place/Public+Landmark/data=!4m2!3m1!1s0x123:0x456!18m1!1e1?entry=gps&g_st=ac';
+  let calls=0;
+  const resolve=(location:string)=>resolveSharedGoogleMapsPin(androidLink,{fetcher:async request=>{
+    calls++;
+    assert.equal(String(request),androidLink);
+    return new Response(null,{status:302,headers:{location}});
+  }});
+  const exact=await resolve(dropped);
+  assert.ok(exact.ok);
+  assert.deepEqual(exact.pin,{lat:33.697381,lon:73.031673});
+  assert.equal(exact.customerConfirmationRequired,true);
+  assert.deepEqual(await resolve(named),{ok:false,reason:'NOT_EXACT_PIN'});
+  assert.equal(calls,2,'A final Maps place ID must not trigger a follow-up page fetch');
+});
+
 test('SSRF and unsafe redirects fail closed; never request attacker/private hosts',async()=>{
   let calls=0;
   const blocked=[
@@ -129,7 +147,7 @@ test('dead, cyclic, nonsensical share links fail without inventing coordinates',
   const missing=await resolveSharedGoogleMapsPin(short,{
     fetcher:async()=>new Response('No route',{status:404})
   });
-  assert.equal(missing.ok,false);
+  assert.deepEqual(missing,{ok:false,reason:'REDIRECT_UNAVAILABLE'});
   let calls=0;
   const cyclic=await resolveSharedGoogleMapsPin(short,{maxRedirects:2,fetcher:async()=>{
     calls++;

@@ -124,7 +124,7 @@ export async function resolveSharedGoogleMapsPin(
       });
     }catch{return {ok:false,reason:'REDIRECT_UNAVAILABLE'};}
     if(![301,302,303,307,308].includes(response.status))return {
-      ok:false,reason:'NOT_EXACT_PIN'
+      ok:false,reason:response.ok?'NOT_EXACT_PIN':'REDIRECT_UNAVAILABLE'
     };
     const location=response.headers.get('location');
     if(!location)return {ok:false,reason:'REDIRECT_UNAVAILABLE'};
@@ -138,6 +138,10 @@ export async function resolveSharedGoogleMapsPin(
       ok:true,pin:found.pin,verifiedBy:found.type,
       customerConfirmationRequired:true,roadEntranceConfirmed:false
     };
+    // Android can share a named place using only its Google place ID. That
+    // landing page adds no explicit gate signal, and directions are not gates.
+    if(next.hostname.toLowerCase()!==SHORT_HOST&&/^\/maps\/(?:place|dir)(?:\/|$)/.test(next.pathname))
+      return {ok:false,reason:'NOT_EXACT_PIN'};
     current=next;
   }
   return {ok:false,reason:'REDIRECT_UNAVAILABLE'};

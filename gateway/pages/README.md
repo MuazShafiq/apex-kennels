@@ -1,16 +1,22 @@
 # Apex public booking alias (Cloudflare Pages)
 
-**Proposed hostname:** `apexkennels.pages.dev`, subject to availability. This is a short public entry point for the existing Cloudflare Worker; it does not replace the Worker, Google Form, Neon, or Cloudflare Access.
+The existing `apexkennels.pages.dev` project forwards to the Apex Worker via its `APEX_BACKEND` service binding.
+
+## Protected staff gateway
+
+- Staff forwarding requires `APEX_STAFF_PAGES_ENABLED=true`, the canonical HTTPS Pages origin, and a Cloudflare Access assertion. Versioned deployment URLs and previews stay closed. The Worker validates the signature, issuer, audience and allowlisted email and validates same-origin mutations.
+- In Zero Trust, extend the existing Apex Staff application to the canonical `/staff` and `/staff/*` destinations. Preserve its Worker destination, application audience and allow policy. Confirm signed-out Pages requests reach Access while `/` and `/book` stay public. Keep forwarding closed pending that check and confirmation of the effective policy in the account.
+- Before deploying with forwarding enabled, capture the serving closed Pages deployment. Check signed-out, valid unallowlisted and allowlisted staff sessions, including signed-in queue, direct detail links, Studio assets, Settings, PDF and same-origin actions. Keep the original Worker staff URLs active. If a check fails, roll back to the closed Pages deployment and verify both hosts again.
 
 ## Restricted gateway
 
 - `GET /` forwards to the public homepage. `/site/*` serves shared public assets and `/book` serves the booking preview.
-- The only exposed API paths are `GET /api/book/config`, `POST /api/book/location`, and `POST /api/book`.
-- Staff, intake, webhook, health, demo and all other routes return local 404 without reaching the Worker.
+- The only exposed API paths are `GET /api/book/config`, `GET /api/rate-card/current`, `POST /api/book/location`, and `POST /api/book`.
+- Intake, webhook, health, demo and all other routes return local 404 without reaching the Worker.
 - The `APEX_BACKEND` Service Binding points to `apex-kennels-api` within Cloudflare; no public external proxy, new database, API key or broader CORS.
 - The existing upstream booking feature flag remains authoritative. **This gateway does not enable public submissions.**
 
-The Pages Wrangler configuration is deliberately nested to avoid changing the root Worker build or deployment. The candidate Pages project name is not reserved until created in Cloudflare.
+The Pages Wrangler configuration is nested to keep Pages deployment separate from the Worker.
 
 ## Verification
 

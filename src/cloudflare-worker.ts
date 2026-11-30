@@ -18,6 +18,7 @@ import type {RouteResult} from './transport-route.ts';
 import type {PetrolRateResult} from './islamabad-petrol-rate.ts';
 import { timingSafeEqual } from 'node:crypto';
 import {verifiedAccessEmail} from './staff-access-jwt.ts';
+import {isStaffOperationalOwner} from './staff-owner-role.ts';
 import {makeReviewSnapshot,saveReviewDraft,loadSavedReview,DraftSaveError,type ReviewSnapshot,type SavedReview,type SaveReviewResult} from './staff-saved-review.ts';
 import {type OwnerAlertIntent,validateOwnerAlertConfig,isSyntheticAlertBooking} from './owner-booking-alerts.ts';
 import {dispatchOwnerAlert,sweepOwnerAlerts} from './owner-alert-store.ts';
@@ -51,6 +52,7 @@ export type WorkerEnv = {
   STAFF_ACCESS_AUD?: string;
   STAFF_ACCESS_ISSUER?: string;
   STAFF_ALLOWED_EMAILS?: string;
+  APEX_STAFF_OPERATIONAL_OWNER_EMAILS?: string;
   APEX_PUBLIC_BOOKING_ENABLED?: string;
   APEX_RATE_CARDS_ENABLED?: string;
   APEX_BUSINESS_SETTINGS_OWNER_EMAIL?: string;
@@ -252,7 +254,7 @@ export async function handleWorkerRequest(
     if(path==='/staff/studio'||path.startsWith('/staff/studio/')){
       return (await handleStaffStudio(request,env,{email},staff.studio))??json({error:'Not found'},404);
     }
-    const owner=email===env.APEX_BUSINESS_SETTINGS_OWNER_EMAIL?.trim().toLowerCase();
+    const owner=isStaffOperationalOwner(email,env.APEX_BUSINESS_SETTINGS_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS);
     const requiresRecent=request.method==='POST'||path==='/staff/settings/payment-verification';
     const recent=owner&&requiresRecent&&email===await verifiedAccessEmail(
       request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
@@ -265,7 +267,7 @@ export async function handleWorkerRequest(
   if(path==='/api/owner-alerts/webhook')return ownerAlertRoute(request,env,undefined,staff.ownerAlerts);
   if(path.startsWith('/staff/owner-alerts')){
     const email=await authorizedStaff(env,staff.context,request);
-    if(!email||!env.WHATSAPP_OWNER_EMAIL||email!==env.WHATSAPP_OWNER_EMAIL.trim().toLowerCase())return json({error:'Forbidden'},403);
+    if(!email||!isStaffOperationalOwner(email,env.WHATSAPP_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS))return json({error:'Forbidden'},403);
     if(request.method==='POST'){
       const recent=await verifiedAccessEmail(request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
       if(recent!==email)return json({error:'Reauthenticate with Cloudflare Access'},403);
@@ -276,7 +278,7 @@ export async function handleWorkerRequest(
   if(path.startsWith('/staff/invoices/')){
     if(env.APEX_INVOICE_APPROVAL_ENABLED!=='true')return json({error:'Invoice workflow is disabled'},503);
     const email=await authorizedStaff(env,staff.context,request);
-    if(!email||!env.APEX_INVOICE_OWNER_EMAIL||email!==env.APEX_INVOICE_OWNER_EMAIL.trim().toLowerCase())return json({error:'Forbidden'},403);
+    if(!email||!isStaffOperationalOwner(email,env.APEX_INVOICE_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS))return json({error:'Forbidden'},403);
     if(request.method==='POST'){
       // A fresh signed Access assertion is mandatory even when ctx.access exists.
       const recent=await verifiedAccessEmail(request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);

@@ -78,6 +78,21 @@ test('payment re-verification is a recent-owner read with masked payment informa
   assert.doesNotMatch(html,/<form|<input/);
 });
 
+test('additional operational owners retain the original settings owner and require an allowlisted recent identity',async()=>{
+  const outside='not-allowlisted@example.test';
+  const added={...env,APEX_STAFF_OPERATIONAL_OWNER_EMAILS:` ${staff.toUpperCase()},${outside} `};
+  for(const email of [owner,staff,outside]){
+    const options={context:context(email),businessSettings:{read}};
+    const page=await handleWorkerRequest(new Request(origin+'/staff/settings',{
+      headers:{'Cf-Access-Jwt-Assertion':'fixture-session'},
+    }),added,undefined,options);
+    assert.equal(page.status,email===outside?403:200);
+    if(email!==outside)assert.match(await page.text(),/id="publish"/);
+    const mutation=await handleWorkerRequest(new Request(api,{method:'POST'}),added,undefined,options);
+    assert.equal(mutation.status,403);
+  }
+});
+
 test('settings publish requires recent owner authentication, same origin and a session-scoped CSRF token',async()=>{
   const jwt='signed-session-stand-in';
   let called=0;

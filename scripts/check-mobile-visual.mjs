@@ -333,7 +333,6 @@ try{
     name+' paste field is too small for mobile focus');
   await page.locator('#google-gate').screenshot({path:'mobile-'+name+'-google-gate.png'});
   await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
-  await page.locator('#map-fallback').click();
   await page.locator('#confirm-gate').click();
   assert(await page.locator('#selected-location-link').isVisible(),name+' pickup pin not visible');
   await pastePin(page.locator('#maps-link'),'https://maps.app.goo.gl/ambiguous');

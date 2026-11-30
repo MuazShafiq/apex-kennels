@@ -1129,6 +1129,9 @@ body {
   .bk .linkrow .lk {
     flex-direction: column;
   }
+  .bk .linkrow .lk .in {
+    flex: none;
+  }
   .bk .gmaps {
     justify-content: center;
   }

@@ -18,8 +18,6 @@ export async function revealPinFallback(page,prefix=''){
 export async function confirmExactPin(page,value,prefix=''){
   await revealPinFallback(page,prefix);
   await pastePin(page.locator('#'+prefix+'maps-link'),value);
-  await page.locator('#gate-picker').waitFor({state:'visible'});
-  await page.locator('#map-fallback').click();
   await page.locator('#'+prefix+'confirm-gate').click();
   await page.locator('#'+prefix+'selected-location-link').waitFor({state:'visible'});
 }
@@ -70,8 +68,8 @@ export async function stubMapLibrary(page){
         triggerRepaint(){setTimeout(()=>this.emit('idle'),0);return this;}
         addControl(){return this;}
         remove(){this.canvas.remove();}
-        panTo(center){this.emit('movestart');this.center={lng:center[0],lat:center[1]};this.emit('move');this.emit('moveend');this.triggerRepaint();return this;}
-        jumpTo(options){if(options.zoom!==undefined)this.zoom=options.zoom;return this.panTo(options.center);}
+        panTo(center,event={}){this.emit('movestart',event);this.center={lng:center[0],lat:center[1]};this.emit('move',event);this.emit('moveend',event);this.triggerRepaint();return this;}
+        jumpTo(options,event){if(options.zoom!==undefined)this.zoom=options.zoom;return this.panTo(options.center,event);}
         easeTo(options){return this.panTo(options.center);}
         flyTo(options){return this.panTo(options.center);}
         setCenter(center){return this.panTo(center);}

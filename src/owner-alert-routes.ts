@@ -3,6 +3,7 @@ import type {WorkerEnv} from './cloudflare-worker.ts';
 import {verifyInvoiceWebhook,parseInvoiceWebhook} from './invoice-delivery.ts';
 import {listOwnerAlerts,loadOwnerAlert,dispatchOwnerAlert,retryOwnerAlert,reconcileOwnerAlert,applyOwnerAlertWebhook} from './owner-alert-store.ts';
 import type {OwnerAlertConfig} from './owner-booking-alerts.ts';
+import {isStaffOperationalOwner} from './staff-owner-role.ts';
 class AlertRouteError extends Error{readonly status:number;constructor(message:string,status:number){super(message);this.status=status;}}
 const response=(error:string,status:number)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
 export const ownerAlertConfig=(env:WorkerEnv):OwnerAlertConfig=>({enabled:env.WHATSAPP_ALERTS_ENABLED,accessToken:env.WHATSAPP_ACCESS_TOKEN??'',phoneNumberId:env.WHATSAPP_PHONE_NUMBER_ID??'',apiVersion:env.WHATSAPP_GRAPH_VERSION??'',recipient:env.WHATSAPP_OWNER_PHONE??'',template:env.WHATSAPP_OWNER_ALERT_TEMPLATE??'',consentedAt:env.WHATSAPP_OWNER_CONSENT_AT??'',consentEvidence:env.WHATSAPP_OWNER_CONSENT_EVIDENCE??''});
@@ -37,7 +38,7 @@ export async function ownerWebhookRoute(request:Request,env:WorkerEnv,deps:Owner
 export async function ownerAlertRoute(request:Request,env:WorkerEnv,email?:string,deps:OwnerAlertDeps={}):Promise<Response>{
   const url=new URL(request.url);
   if(url.pathname==='/api/owner-alerts/webhook')return ownerWebhookRoute(request,env,deps);
-  if(!email||email!==env.WHATSAPP_OWNER_EMAIL?.trim().toLowerCase())return response('Forbidden',403);
+  if(!email||!isStaffOperationalOwner(email,env.WHATSAPP_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS))return response('Forbidden',403);
   if(!env.DATABASE_URL)return response('Database not configured',503);
   const action=url.pathname.split('/').pop();
   const api={...services,...deps};

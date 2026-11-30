@@ -1,5 +1,6 @@
 /** Explicit post-approval monitor. Empty envelopes fail before Turnstile/persistence. */
 import {pathToFileURL} from 'node:url';
+import {assertPagesStaffAccess} from './check-pages-staff-access.mjs';
 
 const workerOrigin='https://apex-kennels-api.muaz-shafiq18.workers.dev';
 const pagesOrigin='https://apexkennels.pages.dev';
@@ -49,10 +50,10 @@ export async function checkBookingCutover(origin,fetcher=fetch){
   if(base.origin===workerOrigin){
     const pagesRequest=requestAt(pagesOrigin);
     await checkLiveBooking(pagesRequest,pagesOrigin);
-    for(const path of ['/staff','/staff/api/bookings','/staff/booking/action','/api/ingest',emailFeedPath]){
-      const response=await pagesRequest(path);
-      if(response.status!==404)throw new Error('Pages private route did not return 404: '+path);
-    }
+    for(const path of ['/staff','/staff/api/bookings','/staff/booking/action'])
+      assertPagesStaffAccess(await pagesRequest(path),path);
+    if((await pagesRequest('/api/ingest')).status!==404)throw new Error('Pages intake API exposed');
+    if((await pagesRequest(emailFeedPath)).status!==404)throw new Error('Pages booking email feed exposed');
   }
 }
 

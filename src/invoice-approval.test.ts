@@ -5,6 +5,15 @@ import {readFileSync} from 'node:fs';
 import {prepareStaffDraftReview,type StaffInvoiceSource} from './staff-invoice-draft.ts';
 import {makeReviewSnapshot,type SavedReview} from './staff-saved-review.ts';
 import {prepareApproval,validateApprovalSnapshot,requireFreshTransportEvidence,requireInvoiceOwner,type ApprovalInput,type ApprovalConfig} from './invoice-approval.ts';
+
+test('additional operational owners keep existing invoice permissions and independent gates',()=>{
+  const extra='founder@example.test';
+  const config={ownerEmail:'fatima@example.test',additionalOwnerEmails:' FOUNDER@EXAMPLE.TEST , second@example.test ',enabled:'true',issuanceEnabled:'true'};
+  for(const actor of ['fatima@example.test',extra,'second@example.test'])requireInvoiceOwner(actor,config,true);
+  assert.throws(()=>requireInvoiceOwner('notfounder@example.test',config),/configured invoice owner/);
+  assert.throws(()=>requireInvoiceOwner(extra,{...config,enabled:'false'}),/disabled/);
+  assert.throws(()=>requireInvoiceOwner(extra,{...config,issuanceEnabled:'false'},true),/disabled/);
+});
 import {approveInvoice,issueInvoice,type InvoiceDb} from './invoice-approval-store.ts';
 import {renderCanvaStaffPdf} from './canva-invoice-pdf.ts';
 import {buildApexInvoiceDraft} from './apex-invoice-draft.ts';

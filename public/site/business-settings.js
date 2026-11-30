@@ -9,6 +9,8 @@ const element = id => document.getElementById(id);
 const value = id => element(id).value;
 const number = id => element(id).valueAsNumber;
 const money = new Intl.NumberFormat('en-PK');
+const fuelChecked = new Intl.DateTimeFormat('en-PK', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi'});
+let publishedFuel = null;
 const amounts = ['stdDaily','cameraDaily','packageDiscount'];
 const numeric = [...amounts, 'kmPerLitre','markupPct','freshnessHours'];
 const labels = {};
@@ -89,6 +91,18 @@ function render() {
   const invalidPackage = amounts.some(key => errors[key]);
   element('stdPackage').textContent = invalidPackage ? '—' : 'PKR ' + money.format(30 * card.stdDaily - card.packageDiscount);
   element('cameraPackage').textContent = invalidPackage ? '—' : 'PKR ' + money.format(30 * card.cameraDaily - card.packageDiscount);
+  const fixedMode = card.fuelMode === 'fixed';
+  const fuel = fixedMode ? card.fixedFuelPkr : publishedFuel;
+  const invalidFuel = fixedMode && (errors.fixedFuelPkr || errors.fixedUntil || errors.fixedReason);
+  const example = element('transport-example');
+  if (fuel === null || invalidFuel || errors.kmPerLitre || errors.markupPct) {
+    example.textContent = 'Requires a valid fuel price, fuel economy and markup.';
+  } else {
+    const factor = 1 + card.markupPct / 100;
+    const exact = 82.6 / card.kmPerLitre * fuel * factor;
+    example.textContent = '82.6 km ÷ ' + card.kmPerLitre + ' km/L × PKR ' + money.format(fuel)
+      + '/L × ' + factor.toFixed(2) + ' = PKR ' + money.format(Math.ceil(exact - 1e-9)) + ' rounded up.';
+  }
   if (!bar) return;
   showErrors(errors,changes);
   const count = Object.keys(errors).length;
@@ -117,6 +131,23 @@ try {
   sessionStorage.removeItem('apex-settings-message');
 } catch {}
 render();
+
+async function showPublishedFuel() {
+  const output = element('published-fuel');
+  try {
+    const response = await fetch('/staff/settings/fuel-baseline', {signal:AbortSignal.timeout(10500)});
+    if (!response.ok) throw new Error();
+    const rate = await response.json();
+    if (!Number.isFinite(rate.pricePkrPerLitre) || rate.pricePkrPerLitre <= 0) throw new Error();
+    output.textContent = 'PKR ' + money.format(rate.pricePkrPerLitre) + '/L · effective ' + rate.effectiveDate
+      + ' · checked ' + fuelChecked.format(new Date(rate.retrievedAt)) + ' PKT · ' + rate.attribution;
+    publishedFuel = rate.pricePkrPerLitre;
+    render();
+  } catch {
+    output.textContent = 'Published rate unavailable. A current price is required to calculate transport.';
+  }
+}
+void showPublishedFuel();
 
 if (bar) {
   const publish = element('publish');

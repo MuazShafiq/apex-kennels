@@ -18,6 +18,12 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
   const dropoffPanel=document.getElementById('dropoff-location');
   const SERVICE_BOUNDS=[[72.81,33.43],[73.30,33.84]];
+  const locationErrors={
+    OUT_OF_SERVICE_AREA:'Pickup and drop-off are available only in Islamabad and Rawalpindi.',
+    NOT_EXACT_PIN:'This link has no exact gate pin. In Google Maps, zoom in and touch and hold the vehicle entrance away from any place label. Share that pin, or paste its latitude, longitude.',
+    LINK_UNAVAILABLE:'Google Maps could not open this share link. Open it in Maps and copy the pin’s latitude, longitude, or choose your gate on the map.',
+    UNSUPPORTED_LINK:'Paste a Google Maps pin link or its latitude, longitude, or choose your gate on the map.'
+  };
   let requestId=crypto.randomUUID();
   const traitNames=['friendly','fears','climber','foodSensitivities','barksExcessively','allergies','biteHistory','medicalConditions'];
   let challenge=null,turnstileId=null,sending=false;
@@ -54,7 +60,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const coordinates=document.getElementById(prefix+'gate-coordinates');
     const sourceText=document.getElementById(prefix+'gate-source');
     const confirmed=document.getElementById(prefix+'gate-confirmed');
-    let point=null,candidate=null,fallbackCandidate=false,version=0,timer=null;
+    let point=null,candidate=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
     function renderCandidate(){
       card.hidden=!candidate;
       confirmed.hidden=!point;
@@ -97,11 +103,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       openGoogle:()=>{google.open=true;input.focus();},
       invalidate:()=>{input.value='';clear('Map moved. Confirm the vehicle gate again.');},
       focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
-      cancelPending:()=>{version++;clearTimeout(timer);},
-      reset:()=>{version++;clearTimeout(timer);input.value='';clear();}
+      cancelPending:()=>{version++;},
+      reset:()=>{version++;uncommitted=false;input.value='';clear();}
     };
     confirm.addEventListener('click',confirmCandidate);
-    const openMap=()=>{version++;clearTimeout(timer);gateMap.open(control);};
+    const openMap=()=>{version++;gateMap.open(control);};
     choose.addEventListener('click',openMap);
     document.getElementById(prefix+'adjust-gate').addEventListener('click',openMap);
     document.getElementById(prefix+'change-gate').addEventListener('click',()=>{
@@ -111,28 +117,50 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       // Explicit coordinates also work offline, without WebGL, a map or a resolver.
       const pair=value.match(/^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/);
       if(pair){
-        if(requestVersion===version&&setCandidate(Number(pair[1]),Number(pair[2]),'Exact pin'))gateMap.open(control,intent);
+        if(requestVersion===version&&setCandidate(Number(pair[1]),Number(pair[2]),'Exact pin')&&intent!==null)
+          gateMap.open(control,intent);
         return;
       }
       try{
         const response=await fetch('/api/book/location',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:value})});
         const data=await response.json();if(requestVersion!==version)return;
         if(!response.ok){
-          clear(data?.code==='OUT_OF_SERVICE_AREA'?'Pickup and drop-off are available only in Islamabad and Rawalpindi.':'That link has no exact gate pin. Touch and hold your vehicle entrance to drop a pin, then tap Share → Copy link. Paste that link or the pin’s latitude, longitude.');return;
+          const code=data?.code;
+          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK);return;
         }
-        if(setCandidate(data.latitude,data.longitude,'Google Maps pin'))gateMap.open(control,intent);
+        if(setCandidate(data.latitude,data.longitude,'Google Maps pin')&&intent!==null)gateMap.open(control,intent);
       }catch{
         if(requestVersion===version)clear('Could not read that link. Check your connection or paste the exact latitude, longitude.');
       }
     }
-    input.addEventListener('input',()=>{
-      version++;clearTimeout(timer);gateMap.closeFor(control);
-      const value=input.value.trim(),requestVersion=version,intent=gateMap.userIntent();
+    function readInput(openPicker){
+      if(!openPicker&&!uncommitted)return;
+      uncommitted=false;
+      const requestVersion=++version,value=input.value.trim();
+      const intent=openPicker?gateMap.userIntent():null;
       clear(value?'Reading gate pin…':undefined);
-      if(value)timer=setTimeout(()=>resolve(value,requestVersion,intent),450);
+      if(value)void resolve(value,requestVersion,intent);
+    }
+    input.addEventListener('paste',()=>{
+      pastePending=true;
+      setTimeout(()=>{pastePending=false;},0);
     });
+    input.addEventListener('input',event=>{
+      const pasted=pastePending||event.inputType==='insertFromPaste';
+      pastePending=false;
+      version++;gateMap.closeFor(control);gateMap.userIntent();
+      uncommitted=true;
+      if(pasted){readInput(true);return;}
+      clear(input.value.trim()?'Press Done or leave this field to check the pin.':undefined);
+    });
+    input.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||event.isComposing)return;
+      event.preventDefault();
+      readInput(true);
+    });
+    input.addEventListener('change',()=>readInput(false));
     locate.addEventListener('click',()=>{
-      version++;clearTimeout(timer);gateMap.closeFor(control);input.value='';
+      version++;uncommitted=false;gateMap.closeFor(control);input.value='';
       if(!navigator.geolocation){clear('Device location is unavailable. Choose on the map or paste a Google Maps gate link.');return;}
       const requestVersion=version,intent=gateMap.userIntent();clear('Finding your location…');
       navigator.geolocation.getCurrentPosition(result=>{

@@ -1,4 +1,5 @@
-import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
+import { validPublicCard } from '/site/v106/current-rates.js';
+import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
 (function(){
   'use strict';
@@ -310,8 +311,8 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   const dogBody=$('#booking-step-2');
   const careBody=$('#booking-step-4');
   const dogGrid=$('.grid',dogBody);
-  const careTraits=$('.traits',careBody);
-  const careGrid=$('.grid',careBody);
+  const primaryCare=$('.dog-care',careBody);
+  const primaryCareHeading=$('h3',primaryCare);
   const cageField=$('[data-f="cameraCageRequested"]');
   const addDog=document.createElement('button');
   addDog.type='button';
@@ -321,8 +322,8 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
 
   function cloneDogFields(template,prefix){
     const clone=template.cloneNode(true);
-    for(const node of [clone,...$$('[id], [for], [name], [data-f], [aria-describedby]',clone)]){
-      for(const attr of ['id','for','name','data-f','aria-describedby']){
+    for(const node of [clone,...$$('[id], [for], [name], [data-f], [aria-describedby], [aria-labelledby]',clone)]){
+      for(const attr of ['id','for','name','data-f','aria-describedby','aria-labelledby']){
         if(node.hasAttribute(attr))node.setAttribute(attr,node.getAttribute(attr).split(/\s+/).map(value=>prefix+value).join(' '));
       }
     }
@@ -340,6 +341,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   }
 
   function refreshDogs(data=new FormData(form)){
+    primaryCareHeading.textContent=field(data,'petName')||'Dog 1';
     extraDogs.forEach(({prefix,heading,careHeading},index)=>{
       heading.textContent='Dog '+(index+2);
       careHeading.textContent=field(data,prefix+'petName')||heading.textContent;
@@ -351,10 +353,10 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     if(extraDogs.length>=3)return;
     const prefix='dog'+(++dogSequence)+'-';
     const identity=document.createElement('section');
-    const care=document.createElement('section');
-    identity.className=care.className='extra-dog';
+    const care=cloneDogFields(primaryCare,prefix);
+    identity.className='extra-dog';
     const heading=document.createElement('h3');
-    const careHeading=document.createElement('h3');
+    const careHeading=$('h3',care);
     const remove=document.createElement('button');
     remove.type='button';
     remove.className='back';
@@ -362,7 +364,6 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     const grid=cloneDogFields(dogGrid,prefix);
     grid.append(cloneDogFields(cageField,prefix));
     identity.append(heading,grid,remove);
-    care.append(careHeading,cloneDogFields(careTraits,prefix),cloneDogFields(careGrid,prefix));
     dogBody.insertBefore(identity,addDog);
     careBody.insertBefore(care,$('.nav-row',careBody));
     const dog={prefix,identity,care,heading,careHeading};
@@ -398,8 +399,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     };
   }
 
-  function payload(){
-    const data=new FormData(form);
+  function payload(data){
     const choice=transportChoice();
     const needsTransport=choice!=='none';
     if(!needsTransport&&!noTransport.checked){
@@ -463,7 +463,8 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Karachi'
   });
   const moneyFormat=new Intl.NumberFormat('en-PK');
-  const rates={no:{daily:2500,package:65000},yes:{daily:3000,package:80000}};
+  // A price outage must not prevent a booking request. Staff confirms pricing.
+  let rates=null;
   const stepNames=['Dates & space','Your dog','Transport','Care','Your details'];
   const stepDefaults=steps.map(step=>$('[data-step-sum]',step).textContent);
   const completed=new Set();
@@ -479,25 +480,27 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     const end=dateMilliseconds(field(data,'endDate'));
     const days=end>=start?(end-start)/86400000+1:0;
     const space=field(data,'cameraCageRequested');
-    const rate=rates[space];
-    const selectedRates=[rate,...extraDogs.map(({prefix})=>rates[field(data,prefix+'cameraCageRequested')])];
+    const rate=rates?.[space];
+    const selections=[space,...extraDogs.map(({prefix})=>field(data,prefix+'cameraCageRequested'))];
+    const selectedRates=selections.map(selection=>rates?.[selection]);
+    const priced=selectedRates.every(Boolean);
     const dailyRate=selectedRates.reduce((sum,selected)=>sum+(selected?.daily??0),0);
     const hasPackageRate=days===30&&selectedRates.every(Boolean);
     const daily=days*dailyRate;
     const packageTotal=hasPackageRate?selectedRates.reduce((sum,selected)=>sum+selected.package,0):0;
     const spaceSummary=extraDogs.length
-      ? [rates.no,rates.yes].map((category,index)=>{
-          const count=selectedRates.filter(selected=>selected===category).length;
+      ? ['no','yes'].map((category,index)=>{
+          const count=selections.filter(selected=>selected===category).length;
           return count?count+' '+(index?'camera':'standard'):'';
         }).filter(Boolean).join(' + ')
       :spaceLabel(space);
     return {
       start,end,days,rate,hasPackageRate,dailyRate,space,spaceSummary,packageTotal,
-      total:daily,
+      total:priced?daily:null,
       dates:days?dateFormat.format(start)+' → '+dateFormat.format(end):''
     };
   }
-  function rupees(value){return 'Rs '+moneyFormat.format(value);}
+  function rupees(value){return value===null?'To be confirmed':'Rs '+moneyFormat.format(value);}
   function billedDays(days){return days+(days===1?' billed day':' billed days');}
   function spaceLabel(space){
     return space==='yes'?'Camera cage':space==='no'?'Standard boarding':'';
@@ -523,18 +526,32 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
     const s=stay(data);
     const names=bookingDogNames(data);
     refreshDogs(data);
+    for(const node of $$('[data-booking-rate]')){
+      const rate=rates?.[node.dataset.bookingRate];
+      node.textContent=rate?rupees(rate.daily)+' a day':'Rate to be confirmed';
+    }
+    $('[data-rate-note]').hidden=!!rates;
     const ticketName=$('[data-tk-name]');
-    const nameLines=(names.length?names:['Your dog']).flatMap((name,index)=>
-      index?[document.createElement('br'),name]:[name]
-    );
+    const nameLines=(names.length?names:['Your dog']).flatMap((name,index)=>{
+      const lastCharacter=name.match(/\P{M}\p{M}*$/u)?.[0]||name;
+      const ending=document.createElement('span');
+      ending.className='tk-name-ending';
+      const dot=document.createElement('span');
+      dot.className='pt';
+      dot.textContent='.';
+      ending.append(lastCharacter,dot);
+      const line=[name.slice(0,-lastCharacter.length),ending];
+      return index?[document.createElement('br'),...line]:line;
+    });
     ticketName.classList.toggle('empty',!names.length);
-    ticketName.replaceChildren(...nameLines,$('.pt',ticketName));
+    ticketName.replaceChildren(...nameLines);
     $('[data-tk-dates]').textContent=s.dates||'Dates not set';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
     summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+' per billed day':'','—');
     summaryValue('[data-tk-trans]',transportChoice()==='none'?(noTransport.checked?'None':''):'To be quoted','Not chosen');
     $('[data-tk-tot]').textContent=rupees(s.total);
+    $('[data-tk-tot]').classList.toggle('price-pending',s.total===null);
     $('[data-mb-v]').textContent=rupees(s.total);
     $('[data-mb-t]').textContent=s.days?billedDays(s.days)+' · boarding subtotal':'Boarding subtotal';
     $('[data-pkg]').hidden=!s.hasPackageRate;
@@ -551,13 +568,15 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       const vaccination=field(data,prefix+'vaccinationStatus');
       $('[data-vacc-note]',identity).hidden=!(vaccination==='Partially vaccinated'||vaccination==='None'||field(data,prefix+'distemperHistory')==='Yes');
     }
-    const careNotes=$$('.trait[data-detail]').filter(trait=>{
-      const yes=$('input:checked',trait)?.value==='Yes';
-      trait.classList.toggle('yes',yes);
-      return yes;
-    }).map(trait=>trait.dataset.detail);
-    $('[data-yes-note]').hidden=!careNotes.length;
-    $('[data-yes-list]').textContent=careNotes.join(', ');
+    for(const care of $$('.dog-care',careBody)){
+      const careNotes=$$('.trait[data-detail]',care).filter(trait=>{
+        const yes=$('input:checked',trait)?.value==='Yes';
+        trait.classList.toggle('yes',yes);
+        return yes;
+      }).map(trait=>trait.dataset.detail);
+      $('[data-yes-note]',care).hidden=!careNotes.length;
+      $('[data-yes-list]',care).textContent=careNotes.join(', ');
+    }
   }
 
   // Keep all five sections in the real form so edits are retained between steps.
@@ -582,7 +601,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       else if(field(data,'startDate')<pakistanDate.format(new Date()))errors.startDate='Arrival can’t be in the past.';
       if(!Number.isFinite(s.end))errors.endDate='Choose a collection date.';
       else if(s.end<s.start)errors.endDate='Collection must be on or after arrival.';
-      if(!s.rate)errors.cameraCageRequested='Choose standard boarding or a camera cage.';
+      if(!['yes','no'].includes(s.space))errors.cameraCageRequested='Choose standard boarding or a camera cage.';
       return errors;
     },
     data=>dogAnswers(data,{
@@ -746,26 +765,31 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   });
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
-  function showConfirmation(booking,reference){
-    const s=stay(new FormData(form));
+  function showConfirmation(booking,reference,s,transport){
     const space=s.spaceSummary;
     const receipt={
       '[data-d-r1]':s.dates,
       '[data-d-r2]':space,
-      '[data-d-r3]':transportLabel(),
+      '[data-d-r3]':transport,
       '[data-d-r4]':rupees(s.total),
       '[data-d-space]':space,
       '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Dog boarding',
       '[data-np-date]':s.dates,
+      '[data-d-days]':billedDays(s.days),
       '#reference':reference
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
-    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)].join(', ');
-    $('[data-np-name]',plaque).textContent=names;
+    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
+    plaque.classList.toggle('pq-multiple',names.length>1);
+    $('[data-np-name]',plaque).replaceChildren(...names.map(name=>{
+      const engraving=document.createElement('span');
+      engraving.className='np-n';
+      engraving.textContent=name.toLocaleUpperCase();
+      return engraving;
+    }));
     formView.hidden=true;
     complete.hidden=false;
     document.body.classList.add('sent');
-    setPlaqueName(plaque,names);
     complete.focus({preventScroll:true});
     complete.scrollIntoView({block:'start'});
   }
@@ -803,7 +827,10 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       }
     }
     message.hidden=true;
-    const booking=payload();
+    const booking=payload(data);
+    // A rate refresh can finish while the booking POST is in flight.
+    const submittedStay=stay(data);
+    const submittedTransport=transportLabel();
     sending=true;
     submit.disabled=true;
     submit.setAttribute('aria-busy','true');
@@ -816,7 +843,7 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
       });
       const body=await response.json();
       if(!response.ok)throw new Error(body?.error||'The request could not be sent.');
-      showConfirmation(booking,body.reference||'');
+      showConfirmation(booking,body.reference||'',submittedStay,submittedTransport);
     }catch(error){
       const outcomeUnknown=error instanceof TypeError||error instanceof SyntaxError;
       showMessage(outcomeUnknown
@@ -910,5 +937,28 @@ import { mountPlaqueLighting, setPlaqueName } from '/site/v106/plaque.js';
   retrySecurity.addEventListener('click',checkBookingAvailability);
   displayTransport();
   renderSteps();
+  let rateRead;
+  function refreshRates(){
+    if(rateRead)return rateRead;
+    rateRead=(async()=>{
+      try{
+        const response=await fetch('/api/rate-card/current',{
+          credentials:'omit',cache:'no-cache',signal:globalThis.AbortSignal?.timeout?.(8000)
+        });
+        if(!response.ok)throw new Error('Rates unavailable');
+        const card=await response.json();
+        if(!validPublicCard(card))throw new Error('Invalid rates');
+        rates={
+          no:{daily:card.stdDaily,package:card.stdDaily*card.packageDays-card.packageDiscount},
+          yes:{daily:card.cameraDaily,package:card.cameraDaily*card.packageDays-card.packageDiscount}
+        };
+      }catch{rates=null;}
+      finally{rateRead=null;updateSummary();}
+    })();
+    return rateRead;
+  }
+  refreshRates();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRates();});
+  setInterval(()=>{if(!document.hidden&&!formView.hidden)refreshRates();},60_000);
   checkBookingAvailability();
 })();

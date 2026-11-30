@@ -22,6 +22,8 @@ function fixture(overrides={}){
       const status=onPages?(sameOrigin?overrides.pagesSameOriginStatus:overrides.pagesForeignStatus):overrides.postStatus;
       return new Response(null,{status:status??(sameOrigin?400:403)});
     }
+    if(onPages&&path.startsWith('/staff'))return new Response(null,{status:overrides.pagesStaffStatus??302,
+      headers:{location:overrides.pagesLocation??'https://old-breeze-2e2d.cloudflareaccess.com/cdn-cgi/access/login/apexkennels.pages.dev?fixture'}});
     if(onPages)return new Response(null,{status:overrides.pagesPrivateStatus??404});
     assert(path.startsWith('/staff'));
     return new Response(null,{status:overrides.staffStatus??302,headers:{location:overrides.location??'https://team.cloudflareaccess.com/cdn-cgi/access/login'}});
@@ -65,7 +67,10 @@ test('closed Pages, wrong rejection or exposed Pages routes fail with a healthy 
     [{pagesConfig:{enabled:false}},/not configured live on .*pages.dev/],
     [{pagesSameOriginStatus:503},/invalid-envelope\/origin rejection failed on .*pages.dev/],
     [{pagesForeignStatus:400},/invalid-envelope\/origin rejection failed on .*pages.dev/],
-    [{pagesPrivateStatus:200},/Pages private route/]
+    [{pagesStaffStatus:200},/Pages staff Access redirect missing/],
+    [{pagesStaffStatus:404},/Pages staff Access redirect missing/],
+    [{pagesLocation:'https://other.cloudflareaccess.com/cdn-cgi/access/login/apexkennels.pages.dev?fixture'},/Pages staff Access redirect missing/],
+    [{pagesPrivateStatus:200},/Pages intake API exposed/]
   ]){
     const f=fixture(overrides);
     await assert.rejects(checkBookingCutover(worker,f.fetcher),message);

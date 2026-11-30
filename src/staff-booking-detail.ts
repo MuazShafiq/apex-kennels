@@ -1,3 +1,5 @@
+import type {SavedReview} from './staff-saved-review.ts';
+import {renderStaffNav,staffNavAssets} from './staff-navigation.ts';
 import type {staffDetailNavigation} from './staff-console.ts';
 import {availableStayActions,readStayHistory,type StayAction,type StayEvent} from './staff-stay.ts';
 import {countBilledDays} from './pricing.ts';
@@ -5,6 +7,8 @@ import {APEX_STAFF_THEME_CSS,APEX_STAFF_BRAND} from './apex-brand.ts';
 import {Client} from '@neondatabase/serverless';
 import {isSyntheticBooking} from './synthetic-booking.ts';
 import type {BoardingDetails,PersonalityTrait} from './boarding-details.ts';
+import {staffTransportPaneCss} from './staff-transport-review.ts';
+import {staffEstimateStyles} from './staff-invoice-draft.ts';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export function parseStaffBookingId(url:URL):string {
@@ -154,11 +158,28 @@ const stayLabels:Record<StayAction,string>={
   start_review:'Start review',approve:'Approve stay',decline:'Decline stay',
   check_in:'Record check-in',check_out:'Record check-out'
 };
-function renderStayControls(b:StaffBookingDetail,actionQuery:string):string{
-  if(!b.stayHistory)return '';
+const eventLabels:Record<StayAction,string>={
+  start_review:'Review started',approve:'Stay approved',decline:'Stay declined',
+  check_in:'Checked in',check_out:'Checked out'
+};
+const localDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'Asia/Karachi'});
+const localWeekday=new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'Asia/Karachi'});
+const localDateTime=new Intl.DateTimeFormat('en-GB',{
+  day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Karachi',
+});
+const asLocalDay=(date:string)=>new Date(date+'T00:00:00+05:00');
+const pkr=(amount:number)=>amount.toLocaleString('en-PK');
+function dateTime(value:string):string{
+  const date=new Date(value);
+  return Number.isFinite(date.getTime())?localDateTime.format(date):value;
+}
+
+function renderStayControls(b:StaffBookingDetail,actionQuery:string):{actions:string;history:string;nextAction?:StayAction}{
+  if(!b.stayHistory)return {actions:'',history:''};
   const history=b.stayHistory;
   const revision=history.at(-1)?.revision??0;
-  const forms=availableStayActions(b.status,history).map(action=>
+  const actions=availableStayActions(b.status,history);
+  const forms=actions.map(action=>
     '<form method="post" action="/staff/booking/action?'+esc(actionQuery)+'">'
     +'<input type="hidden" name="action" value="'+action+'">'
     +'<input type="hidden" name="revision" value="'+revision+'">'
@@ -167,17 +188,207 @@ function renderStayControls(b:StaffBookingDetail,actionQuery:string):string{
     +(action==='decline'?'<label for="decline-reason">Decline reason</label><textarea id="decline-reason" name="reason" maxlength="250" required></textarea>':'')
     +'<button class="action" type="submit">'+stayLabels[action]+'</button></form>').join('');
   const events=history.map(event=>'<li><strong>'+stayLabels[event.action]+'</strong> '
-    +esc(event.recorded_at)+' · '+esc(event.actor)
+    +esc(dateTime(event.recorded_at))+' · '+esc(event.actor)
     +'<br>'+esc(event.prior_status)+' → '+esc(event.new_status)
     +(event.vaccination_attested?' · Vaccination reviewed':'')
     +(event.reason?'<br>'+esc(event.reason):'')+'</li>').join('');
-  return (forms?'<section class="panel stay"><h2>Stay decisions</h2>'+forms+'</section>':'')
-    +'<section class="panel stay" id="history"><h2>Stay history</h2>'
-    +(events?'<ol>'+events+'</ol>':'<p>No stay actions recorded.</p>')+'</section>';
+  return {
+    actions:forms?'<section class="stay-actions" id="stay-decisions" tabindex="-1"><h3>Stay decisions</h3><div>'+forms+'</div></section>':'',
+    history:'<section class="panel stay" id="history"><h2>Stay history</h2>'
+      +(events?'<ol>'+events+'</ol>':'<p>No stay actions recorded.</p>')+'</section>',
+    nextAction:actions[0],
+  };
 }
 
+function renderStayStatus(b:StaffBookingDetail,checkedIn:boolean,controls:string):string{
+  const status=checkedIn?'checked-in':b.status;
+  const steps=[
+    {id:'requested',label:'Requested',at:b.createdAt},
+    {id:'reviewing',label:'In review',at:b.stayHistory?.find(event=>event.action==='start_review')?.recorded_at},
+    {id:'approved',label:'Approved',at:b.stayHistory?.find(event=>event.action==='approve')?.recorded_at},
+    {id:'checked-in',label:'Checked in',at:b.stayHistory?.find(event=>event.action==='check_in')?.recorded_at},
+    {id:'completed',label:'Completed',at:b.stayHistory?.find(event=>event.action==='check_out')?.recorded_at},
+  ];
+  if(status==='declined'||status==='cancelled'){
+    steps.splice(2,3,{id:status,label:status==='declined'?'Declined':'Cancelled',
+      at:status==='declined'?b.stayHistory?.find(event=>event.action==='decline')?.recorded_at:undefined});
+  }
+  const active=steps.findIndex(step=>step.id===status);
+  const track=steps.map((step,index)=>'<li'+(index===active?' aria-current="step"':step.at?' class="recorded"':'')
+    +'><span class="status-dot" aria-hidden="true"></span><b>'+step.label+'</b>'
+    +(step.at?'<small>'+esc(dateTime(step.at))+'</small>':'')+'</li>').join('');
+  return '<section class="panel status-panel" aria-labelledby="stay-status"><h2 id="stay-status">Stay status</h2>'
+    +'<ol class="status-steps">'+track+'</ol>'+controls+'</section>';
+}
+
+function renderEstimateSummary(saved:SavedReview|null|undefined):string{
+  const title='<aside class="panel estimate-summary" aria-labelledby="estimate-summary"><h2 id="estimate-summary">Estimate</h2>';
+  if(!saved)return title+'<p class="estimate-total">'+(saved===null?'Not saved':'Open estimate')+'</p>'
+    +'<p class="muted">'+(saved===null?'Review the rates and save a revision to see its total here.'
+      :'Open the estimate to check its current status.')+'</p>'
+    +'<a class="action" data-detail-jump href="#estimate">Review estimate</a></aside>';
+  const money=(value:number)=>value===0?'Free':pkr(value);
+  const {quote}=saved.snapshot;
+  const lines=quote.lines.map(line=>'<dt>'+esc(line.label)+'</dt><dd>'+money(line.totalPkr)+'</dd>').join('');
+  const discounts=quote.discounts.map(discount=>'<dt>'+esc(discount.label)+'</dt><dd>−'
+    +pkr(discount.amountPkr)+'</dd>').join('');
+  return title+'<p class="estimate-total">PKR '+pkr(quote.totalPkr)+'</p><dl>'+lines+discounts+'</dl>'
+    +'<p class="estimate-revision">Saved revision '+saved.revision+'</p>'
+    +'<a class="action" data-detail-jump href="#estimate">View saved estimate</a></aside>';
+}
+
+function separateDropoff(location:StaffBookingDetail['transportLocation']):boolean{
+  return location?.service==='both'&&location.dropoffLatitude!=null&&location.dropoffLongitude!=null
+    &&Number.isFinite(location.dropoffLatitude)&&Number.isFinite(location.dropoffLongitude)
+    &&(location.dropoffLatitude!==location.latitude||location.dropoffLongitude!==location.longitude);
+}
+
+function savedTransportMatches(saved:SavedReview|null|undefined,location:StaffBookingDetail['transportLocation']):boolean{
+  const route=saved?.snapshot.transport?.route;
+  if(!route||!location?.customerConfirmed||saved?.snapshot.transportService!==location.service
+    ||route.customerPin?.lat!==location.latitude||route.customerPin.lon!==location.longitude)return false;
+  return separateDropoff(location)
+    ?route.dropoffPin?.lat===location.dropoffLatitude&&route.dropoffPin?.lon===location.dropoffLongitude
+    :!route.dropoffPin;
+}
+
+function renderStayDates(b:StaffBookingDetail,days:number|undefined,saved:SavedReview|null|undefined):string{
+  const location=b.transportLocation;
+  const service=location?.service;
+  const estimate=savedTransportMatches(saved,location)?'Estimate saved for review':'Needs transport review';
+  const loops=[
+    service==='pickup'||service==='both'?'Pickup on arrival':'',
+    service==='dropoff'||service==='both'?'Drop-off on collection'+(separateDropoff(location)?' · separate gate':''):'',
+  ].filter(Boolean);
+  const transport=loops.length?loops.map((label,index)=>'<li>Loop '+(index+1)+' · '+label
+    +' <span class="chip">'+estimate+'</span></li>').join('')
+    :b.pickupDropoffRequested?'<li>Pickup or drop-off requested <span class="chip">Check the gate details</span></li>':'';
+  const date=(label:string,key:string)=>{
+    const day=asLocalDay(key);
+    return '<div><span>'+label+(days===undefined?'':' · '+localWeekday.format(day))+'</span>'
+      +'<b>'+(days===undefined?esc(key):'<time datetime="'+esc(key)+'">'+localDate.format(day)+'</time>')+'</b></div>';
+  };
+  const accommodation=b.accommodationType??(b.cameraCageRequested===null?''
+    :b.cameraCageRequested?'Camera cage requested':'Standard cage requested');
+  const count=days===undefined?'Billed days unavailable':days+(days===1?' billed day':' billed days');
+  const ticks=Array.from({length:days!==undefined&&days<=30?days:0},()=>'<span></span>').join('');
+  return '<section class="panel stay-dates" aria-label="Stay dates"><p><strong>'+count+'</strong>'
+    +(accommodation?' · '+esc(accommodation):'')+'</p><div class="date-rail" aria-hidden="true">'+ticks+'</div>'
+    +'<div class="date-ends">'+date('Arrival',b.startDate)+date('Collection',b.endDate)+'</div>'
+    +(transport?'<ul class="date-loops">'+transport+'</ul>':'')+'</section>';
+}
+
+function nextDetailAction(b:StaffBookingDetail,action:StayAction|undefined,saved:SavedReview|null|undefined):{target:string;label:string;prompt:string}{
+  if(b.status==='reviewing'&&(b.pickupDropoffRequested||b.transportLocation)
+    &&!savedTransportMatches(saved,b.transportLocation)){
+    return {target:'#transport',label:'Go to transport',prompt:'Check the gates and road access'};
+  }
+  if(action)return {target:'#stay-decisions',label:stayLabels[action],prompt:'Review the stay details'};
+  if(b.stayHistory&&['declined','cancelled','completed'].includes(b.status)){
+    return {target:'#history',label:'View history',prompt:'This stay is closed'};
+  }
+  return {target:'#estimate',label:'Review estimate',prompt:'Check the estimate for this stay'};
+}
+
+const detailStyles=`
+*{box-sizing:border-box}body{margin:0;font-size:15px;line-height:1.5}
+.wrap{max-width:1480px;margin:22px auto 40px;padding:0 clamp(14px,3vw,48px)}
+.wrap a{text-underline-offset:3px}
+.wrap .panel{margin:0;padding:clamp(16px,2vw,24px);border:1px solid #d4e1eb;border-radius:18px;min-width:0}
+.wrap h2,.wrap h3{margin:0 0 12px;letter-spacing:-.025em;line-height:1.2}
+.wrap h2{font-size:20px}.wrap h3{font-size:16px}
+.wrap h2,.wrap h3,.wrap p{overflow-wrap:anywhere}
+.wrap p{margin-top:0}
+.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin:0}
+.detail-grid .item{min-width:0}.detail-grid dt{color:#584a53;font-size:12px}
+dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
+.missing,.fine{color:#584a53;font-weight:400}.fine{font-size:13px}.trait{padding:3px 0;font-size:13px;font-weight:400}
+.banner,.notice{padding:12px 16px;border:1px solid #edd2a0;background:#fff1d8;color:#704707;font-weight:700}
+.banner{margin:16px 0 0}.notice{grid-column:1/-1}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.wrap .action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;font:inherit;font-weight:750;text-decoration:none}
+.detail-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 16px}
+.detail-nav a{display:inline-flex;align-items:center;min-height:44px;padding:6px 11px;border-radius:9px;color:#120709;text-decoration:none;font-weight:700;overflow-wrap:anywhere}
+.detail-nav a:hover{background:#fff;text-decoration:underline}
+.detail-crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.detail-crumb span{color:#584a53}
+.detail-siblings{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.detail-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);align-items:stretch;gap:16px}
+.booking-plaque{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-width:0;min-height:250px;padding:clamp(20px,3vw,34px);border-radius:20px;color:#eef7ff;background:#120709 url(/site/v106/raven-plaque-texture.webp) center/cover;background-blend-mode:screen}
+.booking-plaque::before{content:"";position:absolute;left:calc(50% - 22px);top:10px;width:44px;height:7px;border-radius:5px;background:#070305;box-shadow:inset 0 1px 2px #000,0 1px #7d6c73}
+.booking-plaque::after{content:"";position:absolute;bottom:0;left:24px;width:54px;height:3px;background:#fd6e6e}
+.booking-ref,.physical-dates,.estimate-summary dd,.date-ends b{font-family:'Apex JetBrains',monospace;font-variant-numeric:tabular-nums}
+.booking-ref{color:#c9dce7;font-size:12px;font-weight:700;letter-spacing:.1em}
+.physical-nameplate{position:relative;isolation:isolate;display:flex;align-items:center;flex-wrap:wrap;gap:7px 16px;align-self:flex-start;max-width:100%;padding:12px clamp(11px,2vw,24px);border-radius:17px;background:linear-gradient(90deg,transparent 50%,rgba(84,8,13,.3)),linear-gradient(180deg,#24121a,#160a0d 55%,#0e0608);box-shadow:inset 0 -3px 7px #0e0608,0 4px 14px #0e0608}
+.physical-nameplate::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:url(/site/v106/nameplate-texture.webp) right bottom/54% auto no-repeat;mix-blend-mode:screen}
+.physical-nameplate::after{content:"";position:absolute;inset:-7px;border-style:solid;border-width:0 min(6.714em,18vw);border-image:url(/site/v106/nameplate-rim.webp) 0 376 fill / 0 min(6.714em,18vw) stretch;z-index:-1;pointer-events:none}
+.physical-nameplate h1{margin:0;min-width:0;font-size:clamp(25px,4.2vw,54px);font-weight:900;letter-spacing:-.035em;line-height:1.02;overflow-wrap:anywhere;text-transform:uppercase;color:#f1f3f8;text-shadow:0 2px 3px #000}
+.physical-nameplate h1:focus{outline:none}
+.physical-dates{display:flex;gap:10px;align-items:center;min-width:0;font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere}
+.physical-dates::before{content:"";flex:none;width:3px;height:26px;background:#ff4d55;transform:skewX(-23deg)}
+.plaque-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#dce8ee}
+.plaque-meta{color:#dce8ee;margin:8px 0 0!important}
+.chip{display:inline-block;max-width:100%;padding:3px 7px;border-radius:6px;background:#e5edf2;color:#31242b;font-size:12px;font-weight:750}
+.chip[data-status=requested],.chip[data-status=reviewing]{background:#bfe3f4;color:#143e65}
+.chip[data-status=approved],.chip[data-status=checked-in],.chip[data-status=completed]{background:#d7f0e6;color:#174a3b}
+.chip[data-status=declined],.chip[data-status=cancelled]{background:#ffe2e5;color:#812133}
+.estimate-summary{display:flex;flex-direction:column;align-items:flex-start}
+.estimate-summary .estimate-total{margin:4px 0 12px;font-size:clamp(25px,4vw,39px);font-weight:900;line-height:1.05;letter-spacing:-.045em}
+.estimate-summary dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-self:stretch;margin:0 0 10px}.estimate-summary dt{min-width:0;overflow-wrap:anywhere}
+.estimate-summary dd{text-align:right;font-size:.85em}.estimate-revision{color:#584a53;font-size:13px;font-weight:700}
+.estimate-summary .action{margin-top:auto}
+.wrap .stay-dates,.wrap .status-panel{margin:16px 0 0}
+.stay-dates p{margin:0 0 9px;text-align:center}
+.date-rail{position:relative;display:flex;align-items:center;justify-content:space-between;height:13px}
+.date-rail::before{content:"";position:absolute;inset:5px 0 auto;height:3px;border-radius:2px;background:#fd6e6e}
+.date-rail span{position:relative;height:11px;width:2px;background:#120709}
+.date-rail span:only-child{margin-inline:auto}
+.date-ends{display:flex;justify-content:space-between;gap:10px;margin-top:4px;color:#584a53;font-size:13px}
+.date-ends div{min-width:0;overflow-wrap:anywhere}
+.date-ends div:last-child{text-align:right}
+.date-ends b{display:block;color:#120709;font-size:15px}
+.date-loops{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;list-style:none;margin:12px 0 0;padding:0;font-size:13px}
+.status-steps{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(74px,1fr);list-style:none;margin:0;padding:0;overflow-x:auto}
+.status-steps li{display:grid;grid-template-rows:18px auto 1fr;position:relative;min-height:52px;padding-right:8px;color:#584a53;font-size:13px}
+.status-steps li:not(:last-child)::before{content:"";position:absolute;top:8px;left:4px;right:-4px;height:1px;background:#a29aa2}
+.status-dot{position:relative;align-self:center;width:9px;height:9px;border-radius:50%;background:white;border:1px solid #82797d}
+.status-steps li[aria-current=step]{color:#120709}.status-steps li[aria-current=step] .status-dot{background:#ff4d55;border-color:#120709}
+.status-steps .recorded .status-dot{background:#120709}.status-steps small{font-size:11px}
+.stay-actions{margin-top:12px;padding-top:12px;border-top:1px solid #d4e1eb;scroll-margin-top:12px}
+.stay-actions div{display:flex;flex-wrap:wrap;gap:12px 20px}
+.stay-actions form{display:grid;align-content:start;justify-items:start;gap:8px;flex:1 1 240px;min-width:0}
+.stay-actions textarea{width:min(100%,420px);min-height:65px}
+.stay-actions input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+.stay-actions button{cursor:pointer;border:0}
+.stay li{overflow-wrap:anywhere;margin:8px 0}
+.detail-tabs{margin:18px 0 14px;flex-wrap:nowrap;overflow-x:auto;padding:4px}
+.detail-tabs a{flex:none;border:1px solid #82797d;background:#fff;font-weight:750;white-space:nowrap}
+.detail-tabs a[aria-selected=true]{color:#fff;background:#120709;border-color:#120709}
+[role=tabpanel]{scroll-margin-top:12px}
+.detail-tabs [hidden],[role=tabpanel][hidden]{display:none}
+.overview-panels,.transport-panels{display:grid;gap:14px}
+.overview-panels{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.overview-panels .fine{grid-column:1/-1;margin:0}
+.transport-panels .fine{margin:0}.transport-panels .actions{margin-top:0}
+.mobile-action{display:none}
+@media(max-width:1239px){.detail-hero{grid-template-columns:1fr}}
+@media(max-width:640px){
+  .wrap{margin-top:15px;padding-bottom:100px}
+  .detail-nav{margin-bottom:12px}
+  .detail-grid,.overview-panels{grid-template-columns:1fr}
+  .booking-plaque{min-height:0;gap:14px;padding:23px 14px 18px}
+  .physical-nameplate{gap:5px 10px}
+  .mobile-action{position:fixed;z-index:4;inset:auto 0 0;display:flex;justify-content:space-between;align-items:center;gap:9px;padding:9px 14px calc(9px + env(safe-area-inset-bottom));background:#f2f8fc;border-top:1px solid #d4e1eb;box-shadow:0 -8px 20px #12070912}
+  .mobile-action p{margin:0;min-width:0;font-size:13px}
+  .mobile-action .action{flex:0 0 auto}
+  .stay-actions form{flex-basis:100%}
+}
+`;
+
 /** Staff-only HTML. All customer-controlled content is HTML-escaped; no data leaves the server. */
-export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:ReturnType<typeof staffDetailNavigation>):string {
+export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:ReturnType<typeof staffDetailNavigation>,chrome?:{
+  email:string;showTools:boolean;savedEstimate?:SavedReview|null;currentRateVersion?:number;transportPane?:string;estimatePane?:string;
+}):string {
   const petText=b.pets.length
     ? b.pets.map(p=>esc(p.name)+(p.breed?' ('+esc(p.breed)+')':'')).join(', ')
     : '<span class="missing">No linked pets</span>';
@@ -213,7 +424,7 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
         +value('View '+(location.service==='dropoff'?'drop-off':'pickup')+' location',
           '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q='
           +encodeURIComponent(location.latitude+','+location.longitude)+'">Open in Google Maps</a>')
-        +(location.service==='both'&&Number.isFinite(location.dropoffLatitude)&&Number.isFinite(location.dropoffLongitude)
+        +(separateDropoff(location)
           ? value('Different drop-off pin',esc(location.dropoffLatitude!.toFixed(6)+', '+location.dropoffLongitude!.toFixed(6)))
            +value('View drop-off location','<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q='
              +encodeURIComponent(location.dropoffLatitude+','+location.dropoffLongitude)+'">Open in Google Maps</a>')
@@ -221,56 +432,65 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
       )+'<p class="fine">Check road access before confirming the transport price.</p>'
     : '';
   const bookingHref=encodeURIComponent(b.id);
-  const status=b.status==='approved'&&b.stayHistory?.some(event=>event.action==='check_in')?'Checked in':
-    b.status==='reviewing'?'In review':b.status.charAt(0).toUpperCase()+b.status.slice(1);
+  const transportContent=chrome?.transportPane??
+    ((transport||section('Transport',value('Requested transport',yesNo(b.pickupDropoffRequested))))
+      +(b.pickupDropoffRequested===true||b.transportLocation
+        ?'<div class="actions"><a class="action" href="/staff/transport?id='+bookingHref+'&amp;view=standalone">Price pickup / drop-off</a></div>':''));
+  const checkedIn=b.status==='approved'&&!!b.stayHistory?.some(event=>event.action==='check_in');
+  const status=checkedIn?'Checked in':b.status==='reviewing'?'In review':b.status.charAt(0).toUpperCase()+b.status.slice(1);
   const latest=b.stayHistory?.at(-1);
   let days:number|undefined;
   try{days=countBilledDays(b.startDate,b.endDate,'inclusive_days');}
   catch{/* Show the stored dates even when a historical record is invalid. */}
-  const estimate='<aside class="panel estimate" id="estimate"><h2>Estimate &amp; invoice</h2>'
-    +'<p>Review boarding rates and saved pricing for this stay.</p>'
-    +'<a class="action" href="/staff/draft?id='+bookingHref+'">Review price estimate</a></aside>';
+  const controls=renderStayControls(b,navigation?.actionQuery??new URLSearchParams({id:b.id}).toString());
+  const saved=chrome?.savedEstimate;
+  const next=nextDetailAction(b,controls.nextAction,saved);
+  const names=b.pets.length?b.pets.map(pet=>pet.name).join(' · '):'No linked pets';
+  const breeds=[...new Set(b.pets.map(pet=>pet.breed).filter(Boolean))].join(', ');
+  const meta=[breeds,b.pets.length===1?b.petGender:null,b.pets.length===1?b.petAgeDescription:null,
+    'Owner '+b.customerName,'Received '+dateTime(b.createdAt)].filter(Boolean).join(' · ');
+  const plateDates=days===undefined?b.startDate+' → '+b.endDate:localDate.formatRange(asLocalDay(b.startDate),asLocalDay(b.endDate));
+  const savedVersion=saved?.snapshot.pricingSnapshot?.rateCardVersion;
+  const currentVersion=chrome?.currentRateVersion;
+  const estimate=chrome?.estimatePane??('<section class="panel estimate" id="estimate"><h2>Estimate &amp; invoice</h2>'
+    +(saved?'<p>Saved revision '+saved.revision+' · PKR '+pkr(saved.snapshot.quote.totalPkr)+'</p>'
+      +'<p>'+(savedVersion===undefined?'Saved before versioned rate cards.':'Saved on rate card version '+savedVersion+'.')
+      +(currentVersion===undefined?'':' Re-saving uses version '+currentVersion+' and creates a new revision.')+'</p>'
+      +'<p><a href="/staff/draft/saved.pdf?id='+bookingHref+'">Open saved estimate PDF</a></p>'
+      :'<p>Review boarding rates and saved pricing for this stay.</p>')
+    +'<a class="action" href="/staff/draft?id='+bookingHref+'&amp;view=standalone">Review price estimate</a></section>');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
    +'<meta name="viewport" content="width=device-width,initial-scale=1">'
    +'<meta name="robots" content="noindex,nofollow"><title>Apex | Booking details</title>'
-   +'<style>:root{font:14px/1.55 Inter,ui-sans-serif,system-ui,sans-serif;color:#19362b;background:#f4f6f3}'
-   +'*{box-sizing:border-box}body{margin:0}.wrap{max-width:1060px;margin:36px auto;padding:0 20px}'
-   +'a{color:#23644a;text-decoration:underline;text-underline-offset:3px}h1{font-size:clamp(29px,5vw,46px);letter-spacing:-.055em;line-height:1.1;margin:14px 0}'
-   +'.tag{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#6c8878;font-weight:800}'
-   +'.panel{background:#fff;border:1px solid #dce8df;padding:26px;margin:16px 0;border-radius:14px}'
-   +'h2{font-size:17px;margin:0 0 20px;letter-spacing:-.02em}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px;margin:0}'
-   +'.item{min-width:0}dt{font-size:11px;color:#738e7d;margin-bottom:4px}dd{margin:0;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}'
-   +'.missing,.fine{color:#8b9991;font-weight:400}.fine{font-size:12px;line-height:1.6}.trait{padding:5px 0;font-size:12px;font-weight:400}.trait strong{font-weight:700}'
-   +'.banner,.notice{border-radius:10px;padding:14px 18px;margin:18px 0;border:1px solid #edd2a0;background:#fff1d8;color:#7c5623;font-size:12px;font-weight:700}'
-   +'.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.action{background:#1e4937;color:white;border-radius:8px;text-decoration:none;padding:12px 16px;font-size:12px;font-weight:700}'
-   +'.stay form{display:grid;justify-items:start;gap:10px;margin:12px 0}.stay textarea{width:min(100%,420px);min-height:65px}.stay button{cursor:pointer;border:0;min-height:44px}.stay li{overflow-wrap:anywhere;margin:8px 0}'
-   +'@media(max-width:620px){.detail-grid{grid-template-columns:1fr}.panel{padding:18px}}'+APEX_STAFF_THEME_CSS
-   +'.detail-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:16px;margin-top:20px}.detail-hero .panel{margin:0}.nameplate{border-radius:16px;background:#120709;color:#fff;padding:clamp(20px,4vw,38px);overflow-wrap:anywhere}.nameplate h1{color:#fff;margin:8px 0}.nameplate .tag{color:#bfe3f4}.nameplate .chip{display:inline-block;background:#bfe3f4;color:#120709;border-radius:8px;padding:4px 9px;font-weight:750}.nameplate p{margin:9px 0 0}.estimate p{margin:0 0 12px}.detail-nav{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}.detail-nav a{display:inline-flex;align-items:center;min-height:44px;padding:6px 11px;border-radius:8px;background:#eef6fa;color:#120709}.stay-dates{border-bottom:2px solid #fd6e6e;padding-bottom:10px}.detail-hero .action,.actions .action{display:inline-flex;align-items:center;min-height:44px;background:#120709;color:#fff}section[id],aside[id]{scroll-margin-top:12px}@media(max-width:700px){.detail-hero{grid-template-columns:1fr}}'
-   +'</style></head><body>'
-   +'<main class="wrap">'+APEX_STAFF_BRAND+'<nav class="detail-nav" aria-label="Run sheet navigation">'
-   +'<a href="'+esc(navigation?.back??('/staff?stay='+bookingHref+'#selected-stay'))+'">← Run sheet</a>'
-   +(navigation?.position?'<span>'+esc(navigation.position)+'</span>':'')
+   +(chrome?staffNavAssets:'')+'<style>'+APEX_STAFF_THEME_CSS+detailStyles
+   +(chrome?.transportPane?staffTransportPaneCss:'')+(chrome?.estimatePane?staffEstimateStyles:'')+'</style></head><body>'
+   +(chrome?renderStaffNav('run',chrome.showTools,chrome.email):'')+'<main class="wrap">'+(chrome?'':APEX_STAFF_BRAND)
+   +'<nav class="detail-nav" aria-label="Run sheet navigation"><div class="detail-crumb">'
+   +'<a href="'+esc(navigation?.back??('/staff?stay='+bookingHref+'&focus=stay#selected-stay'))+'">← Run sheet</a>'
+   +(navigation?.position?'<span>'+esc(navigation.position)+'</span>':'')+'</div>'
+   +'<div class="detail-siblings">'
    +(navigation?.previous?'<a href="'+esc(navigation.previous.href)+'">Previous: '+esc(navigation.previous.name)+'</a>':'')
-   +(navigation?.next?'<a href="'+esc(navigation.next.href)+'">Next: '+esc(navigation.next.name)+'</a>':'')+'</nav>'
-   +'<div class="detail-hero"><header class="nameplate"><span class="tag">Booking details · '+esc(b.id.slice(0,8))+'</span>'
-   +'<h1>'+petText+'</h1><p><span class="chip">'+esc(status)+'</span>'
-   +(latest?' '+esc(stayLabels[latest.action])+' · '+esc(latest.recorded_at):'')+'</p>'
-   +'<p>Owner '+esc(b.customerName)+'</p></header>'+estimate+'</div>'
+   +(navigation?.next?'<a href="'+esc(navigation.next.href)+'">Next: '+esc(navigation.next.name)+'</a>':'')+'</div></nav>'
+   +'<div class="detail-hero"><header class="booking-plaque"><span class="booking-ref">REF · '+esc(b.id.slice(0,8).toUpperCase())+'</span>'
+   +'<div class="physical-nameplate"><h1 tabindex="-1">'+esc(names)+'</h1><span class="physical-dates" aria-hidden="true">'+esc(plateDates)+'</span></div>'
+   +'<div><div class="plaque-status"><span class="chip" data-status="'+esc(checkedIn?'checked-in':b.status)+'">'+esc(status)+'</span>'
+   +(latest?'<span>'+esc(eventLabels[latest.action])+' by '+esc(latest.actor)+' · '+esc(dateTime(latest.recorded_at))+'</span>':'')
+   +'</div><p class="plaque-meta">'+esc(meta)+'</p></div></header>'+renderEstimateSummary(saved)+'</div>'
    +(b.isSynthetic?'<div class="banner">TEST RECORD · DO NOT CONTACT</div>':'')
-   +'<p class="stay-dates">'+esc(b.startDate)+' → '+esc(b.endDate)+(days?' · '+days+(days===1?' billed day':' billed days'):'')+'</p>'
-   +'<nav class="detail-nav" aria-label="Booking sections"><a href="#overview">Overview</a><a href="#transport">Transport</a>'
+   +renderStayDates(b,days,saved)+renderStayStatus(b,checkedIn,controls.actions)
+   +'<nav class="detail-nav detail-tabs" data-detail-tabs aria-label="Booking sections"><a href="#overview">Overview</a><a href="#transport">Transport</a>'
    +'<a href="#estimate">Estimate &amp; invoice</a>'+(b.stayHistory?'<a href="#history">History</a>':'')+'</nav>'
-   +'<section class="panel" id="overview"><h2>Owner &amp; booking</h2><dl class="detail-grid">'
+   +'<div class="overview-panels" id="overview"><section class="panel"><h2>Owner &amp; booking</h2><dl class="detail-grid">'
    +value('Booking ID',esc(b.id))
    +value('Received',esc(b.createdAt))
    +value('Pets',petText)
    +value('Assigned accommodation',present(b.accommodationType))
    +value('Owner phone',present(b.phone))
    +value('Owner email',present(b.email))
-   +'</dl></section>'+form+renderStayControls(b,navigation?.actionQuery??new URLSearchParams({id:b.id}).toString())
-   +'<div id="transport">'+(transport||section('Transport',value('Requested transport',yesNo(b.pickupDropoffRequested))))
-   +(b.pickupDropoffRequested===true||b.transportLocation
-     ?'<div class="actions"><a class="action" href="/staff/transport?id='+bookingHref+'">Price pickup / drop-off</a></div>':'')+'</div>'
-   +'<p class="fine">Health and care details came from the owner. Confirm anything unclear before accepting the booking.</p>'
+   +'</dl></section>'+form
+   +'<p class="fine">Health and care details came from the owner. Confirm anything unclear before accepting the booking.</p></div>'
+   +'<div class="transport-panels" id="transport">'+transportContent+'</div>'
+   +estimate+controls.history+'<div class="mobile-action"><p>'+next.prompt+'</p><a class="action" data-detail-jump href="'
+   +next.target+'">'+next.label+'</a></div>'
    +'</main></body></html>';
 }

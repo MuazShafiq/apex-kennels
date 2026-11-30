@@ -1,6 +1,6 @@
 # Agent routing SOP
 
-At session start, after `/clear`, compaction, or a handoff, reload `AGENTS.md`, this policy, and the current task handoff before choosing a route. The tracked files are the recoverable policy; private chat history is not required.
+Start with the repository rules and the current brief for the work. Use the history for a specific missing decision or result. On handoff or compaction, carry the exact candidate, verified outcomes, open dependencies and next action. Reopen only missing evidence or changed instructions.
 
 Use the tools, models and reasoning levels available in the active authenticated runtime. Recheck what it supports when the task changes or work moves to another runtime.
 
@@ -19,9 +19,17 @@ Choose a model and reasoning level per task based on complexity, observed perfor
 - Native sub-agents and review agents within the active authenticated profile are authorized by default whenever they materially improve quality, speed, or usage efficiency. Use delegation for distinct work such as independently reviewing security logic, implementing a separate component, or running isolated verification. Keep fan-out proportional, assign nonoverlapping write scopes, and avoid repeating another agent's work without a clear verification purpose.
 - Launching another account, profile, or separate vendor session requires separate founder authorization. The inventory of `cc-umer`, `cc-muaz`, `cdx-18`, and `cdx-74` identifies available profiles. Each keeps its own login and history.
 - Select the model and effort using the controls the active CLI or native delegation tool actually exposes. Check available models, effort levels and account access before applying overrides. Keep the current permitted selection when switching is unsupported, and verify any applied model, effort or speed mode before reporting it. Do not silently fall back to GPT-6.1 Sol when GPT-6.2 Sol is unavailable.
-- The Windows `cdx-18` and `cdx-74` launchers intentionally isolate logins and **do not override each account's model configuration**. A repo policy change does not change a running session or a private `config.toml`; model selection is explicit in the session/CLI. No automatic cross-account switching.
-- Use `/fast` where actually supported. Do not claim a speed/mode change without evidence.
+- The Windows `cdx-18` and `cdx-74` launchers preserve account isolation and forward options. Both local profiles start new routine threads on Luna Low at Standard. Use `-p build` for Sol Medium, `-p deep` for Sol High, and `-p visual` for Terra Medium. Use the model and effort picker in a running thread when the scope changes. Confirm the resolved route in the client. If the picker is unavailable, continue on the permitted route or start a scoped thread in the same profile with a compact handoff.
+- Keep Standard for routine execution. Treat a supported Fast or Ultrafast selection as an explicit speed and allowance decision under the existing spending rules. Check the active tier after resuming a thread.
 - The task owner assigns work, reconciles results, verifies the integrated change and reports evidence. Preserve one writer per file and one production operator across Cloudflare, production Neon, deployments and activation gates. Native delegation does not extend production, financial, messaging, data-access or spending authorization.
 - Apply the current policy immediately when the founder changes it. Record relevant delegation, model capability limits and the single production owner in subsequent handoffs.
+
+## Context and verification
+
+- Use `rg`, tracked source and direct reads for known files and bounded changes. Use available symbol tools when cross-file navigation would materially cut reads. Return the specific excerpts or aggregate results needed to decide. Keep raw logs, screenshots and transcripts out of routine context.
+- Use one CI or deployment watcher per release. Follow the same live handle while doing independent work. Recheck when it changes state or when the evidence would change the next action.
+- Run focused tests during iteration. Reuse exact-candidate CI and prior acceptance when they cover the same behavior and environment. Rerun for a changed candidate, additional coverage, a different environment, or independent verification with a stated purpose. Keep required release gates and production readback.
+- The foundation matrix runs for PRs and pushes to `main`. Open a draft PR or use the manual workflow when branch CI is needed ahead of review.
+- Delegate independent review, specialized work or separable implementation when it pays for its own context. Supply a tight brief and evidence target. A delegate and the owner can cite the same test result when reviewing the same candidate. Run a second check where it proves something distinct.
 
 Sources: [GPT-6.2 Astra and Sol](https://openai.com/index/introducing-gpt-6-2-astra-sol/) and [GPT-6.1 Terra](https://openai.com/index/introducing-gpt-6-1-terra/). Model choices are a working policy to revisit after real workflow evaluations, not claims of benchmark-proven superiority for Apex.

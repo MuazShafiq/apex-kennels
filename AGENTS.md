@@ -33,22 +33,22 @@ Open task-specific docs as needed, not all on every task: `docs/customer-booking
 
 ## Shared agent conversation and handoffs
 
-- At the start of substantive work, read `docs/agents/THREAD.md` and the current task brief under `docs/agents/`, in addition to these instructions. This is the **common repo-facing conversation** for Claude and Codex profiles, not a native session to resume.
+- At the start of substantive work, read the current brief under `docs/agents/` for the active lane. Search `THREAD.md` for a missing decision, release ID, or verification result. It is the shared historical log across profiles.
 - After substantive changes or a change of writer, append a concise dated entry to `docs/agents/THREAD.md` describing actual changed files/commits, evidence, blockers and the next owner. Preserve older entries; do not paste full chat logs or secrets.
 - Available profiles: `cc-umer` (Claude engineering), `cc-muaz` (Claude design), `cdx-18` (primary Codex), and `cdx-74` (secondary Codex). Launching another profile or account requires separate founder authorization. Profile mapping is a local launcher matter. Keep tokens and credential records out of Git.
 - Each profile has a private native history. Selected full transcripts may be exported to gitignored `.agent-conversations/` for **local** reading by another profile, but cannot be resumed as a single cross-vendor conversation. One writer per file/production lane.
 
 ## Agent routing
 
-Follow [the tool-aware routing SOP](docs/agents/ROUTING.md) at session start, after `/clear`, compaction, and handoff. Native sub-agent delegation within the active authenticated profile is authorized by default when it materially improves quality, speed, or usage efficiency. Give each delegate a distinct scope. The task owner integrates and verifies results and retains sole control of production operations.
+Follow [the tool-aware routing SOP](docs/agents/ROUTING.md) when choosing or revisiting the route. After compaction, recover only missing scope, evidence and policy from the active brief or targeted history. Native sub-agent delegation within the active authenticated profile is authorized by default when it materially improves quality, speed, or usage efficiency. Give each delegate a distinct scope. The task owner integrates and verifies results and retains sole control of production operations.
 
 Select among the models and reasoning levels the active runtime and account support. **GPT-6 Luna** (Low/Medium) remains the economical default where available. Use **GPT-6.1 Terra** (Medium) selectively for visual QA, computer use and document/invoice layouts. Use **GPT-6.2 Sol** (Medium) for substantial engineering and **High** for security, concurrency, hard debugging and integrations. Do not silently select older GPT-6.1 Sol when 6.2 Sol is unavailable. **GPT-6 Astra, GPT-6.2 Astra and Fable** remain prohibited without explicit founder authorization. Delegation and model selection carry the existing spending and account boundaries.
 
 ## Development and proof
 
 - Node **22 or 24**, TypeScript ES modules with `.ts` import extensions. Match local conventions; prefer small focused changes and no new paid infrastructure or unnecessary dependencies.
-- PowerShell: use `npm.cmd`; Unix: `npm`. After `npm ci`, run `npm run cf:check` (typecheck, Node tests, Worker dry-run). For Google Form changes run `npm run form:check`.
-- For customer booking, transport UI, or staff UI changes, run the existing Playwright scripts `scripts/check-mobile-visual.mjs` and `scripts/check-booking-e2e.mjs` using setup from `.github/workflows/apex-mobile-visual.yml`. Cover mobile, focus/labels, location error states, and pickup/drop-off combinations. These tests use synthetic stubs; they do **not** verify real Turnstile or production Neon writes.
+- PowerShell: use `npm.cmd`; Unix: `npm`. Run focused checks while iterating. Before a Worker release, use passing `npm run cf:check` evidence (typecheck, Node tests, Worker dry-run) for the exact candidate. For Google Form changes run `npm run form:check`.
+- For customer booking, transport UI, or staff UI changes, obtain passing `scripts/check-mobile-visual.mjs` and `scripts/check-booking-e2e.mjs` results from the candidate or its required CI. Cover mobile, focus/labels, location errors, and pickup/drop-off combinations. These synthetic tests do not verify real Turnstile or production Neon writes.
 - CI runs Node 22/24 via `.github/workflows/test.yml`. `scripts/check-production.mjs` verifies live fail-closed endpoints and the PDF preview. `scripts/check-local.mjs` now verifies the local synthetic PDF header, trailer, type and size; it remains a loopback-only smoke check.
 - Never claim a deployment, live Geoapify route, live fuel lookup, booking submission, invoice, or message delivery works based solely on mocked CI. Verify real results when authorized; report passes, failures, and unknowns separately.
 - For production deployment, inspect diff, current `origin/main`, and relevant tests. Follow the authorized deploy path; do **not** rotate the intake token just for code deployment. Re-check health, anonymous staff denial, Google Form continuity, and closed public booking gate.

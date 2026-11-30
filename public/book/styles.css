@@ -521,7 +521,7 @@ body {
   height: 54px;
   padding: 0 15px;
   border-radius: 12px;
-  border: 1.5px solid rgba(18, 7, 9, 0.2);
+  border: 1.5px solid rgba(18, 7, 9, 0.5);
   background: #fff;
   font: inherit;
   font-size: 16px;
@@ -544,10 +544,11 @@ body {
   color: #6c6266;
 }
 .bk .in:hover {
-  border-color: rgba(18, 7, 9, 0.38);
+  border-color: rgba(18, 7, 9, 0.7);
 }
 .bk .in:focus-visible {
-  outline: none;
+  outline: 2px solid var(--raven);
+  outline-offset: 3px;
   border-color: var(--raven);
   box-shadow: 0 0 0 4px rgba(253, 110, 110, 0.28);
   border-radius: 12px;
@@ -614,6 +615,7 @@ body {
 .bk .seg label:has(input:checked) {
   background: #fff;
   box-shadow:
+    inset 0 0 0 1.5px rgba(18, 7, 9, 0.5),
     0 1px 2px rgba(18, 7, 9, 0.14),
     0 6px 14px -8px rgba(18, 7, 9, 0.35);
 }
@@ -1672,6 +1674,9 @@ body {
 .bk .tk-name .pt {
   color: var(--poppyR);
 }
+.bk .tk-name-ending {
+  white-space: nowrap;
+}
 .bk .tk-name.empty {
   color: #a99ca1;
 }
@@ -2012,24 +2017,96 @@ body {
 .bk .plq-stage {
   container: ps / inline-size;
 }
-@container ps (max-width:640px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.86;
-  }
+.bk .plq-stage .pq {
+  width: min(100%, 560px);
+  margin-inline: auto;
+  padding: clamp(24px, 5cqw, 30px) clamp(18px, 6.8cqw, 38px) 26px;
 }
-@container ps (max-width:560px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.74;
-  }
+.bk .plq-stage .pq-h {
+  gap: clamp(8px, 3.6cqw, 20px);
 }
-@container ps (max-width:470px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.6;
+.bk .plq-stage .pq-h .mk {
+  flex: none;
+  width: clamp(36px, 14cqw, 80px);
+  height: clamp(32px, 12cqw, 67px);
+}
+.bk .plq-stage .pq-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bk .plq-stage .pq-t b {
+  font-size: clamp(14px, 5cqw, 28px);
+}
+.bk .plq-stage .pq-t span {
+  font-size: clamp(11px, 2.5cqw, 14px);
+}
+.bk .plq-stage .np {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7em 1.4em;
+  height: auto;
+  min-height: 9em;
+  padding: clamp(20px, 4cqw, 26px) clamp(12px, 5.4cqw, 30px);
+  text-align: center;
+}
+.bk .plq-stage .np-names,
+.bk .plq-stage .np-meta {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.bk .plq-stage .np-names {
+  display: grid;
+  gap: 0.5em;
+}
+.bk .plq-stage .np-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.7em 1.4em;
+}
+.bk .plq-stage .pq-multiple .np-names {
+  flex-basis: 100%;
+}
+.bk .plq-stage .np-n {
+  font-size: clamp(24px, 8cqw, 55px);
+  line-height: 1.08;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bk .plq-stage .pq-multiple .np-n {
+  font-size: clamp(24px, 6cqw, 36px);
+}
+.bk .plq-stage .np-d {
+  white-space: normal;
+  letter-spacing: 0.1em;
+}
+.bk .plq-stage .np-glow {
+  top: auto;
+  bottom: -3.7em;
+}
+.bk .plq-stage .pq-f {
+  gap: 10px;
+}
+.bk .plq-stage .code {
+  min-width: 0;
+  max-width: 55%;
+}
+.bk .plq-stage .code svg {
+  max-width: 100%;
+  height: auto;
+}
+@container ps (max-width:420px) {
+  .bk .plq-stage .np-meta {
+    flex-basis: 100%;
+    flex-direction: column;
   }
 }
 @container ps (max-width:380px) {
-  .bk .plq-stage .pq-tilt {
-    zoom: 0.5;
+  .bk .plq-stage .screw {
+    width: 12px;
+    height: 12px;
+    top: 10px;
   }
 }
 .bk .done-v .sent-list {
@@ -2317,11 +2394,23 @@ body {
 .bk .tchoice {
   margin-top: 8px;
 }
-.bk .note[data-yes-note] {
-  margin: 18px 0 20px;
+.bk .dog-care,
+.bk .dog-care .grid {
+  display: grid;
+  gap: 16px;
 }
-.bk .care-notes {
-  margin-top: 20px;
+.bk .dog-care + .dog-care {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(18, 7, 9, 0.14);
+}
+.bk .dog-care h3,
+.bk .dog-care .grid,
+.bk .dog-care .note[data-yes-note] {
+  margin: 0;
+}
+.bk .dog-care h3 {
+  overflow-wrap: anywhere;
 }
 .bk .transport-note {
   margin-top: 16px;
@@ -2600,4 +2689,67 @@ body.gate-map-open {
 }
 .bk .add-dog:disabled {
   opacity: .55;
+}
+/* Approved final paw placement: decorative, outside booking data. */
+.bk .seal-h {
+  position:relative;
+  display:inline-block;
+  padding-right:clamp(110px,12cqw,170px);
+}
+.bk .bk-seal {
+  position:absolute;
+  right:0;
+  top:50%;
+  width:clamp(104px,10cqw,150px);
+  aspect-ratio:1004/971;
+  transform:translateY(-54%) rotate(8deg);
+  background:url(/book/paw-wax-raven.webp) center/contain no-repeat;
+  filter:drop-shadow(0 14px 18px rgba(18,7,9,.28));
+  pointer-events:none;
+}
+.bk .ticket > .tk-deboss {
+  position:absolute;
+  right:-16px;
+  top:-30px;
+  width:124px;
+  aspect-ratio:714/847;
+  background:url(/site/v106/paw-deboss-raven.webp) center/contain no-repeat;
+  transform:rotate(-12deg);
+  opacity:.95;
+  pointer-events:none;
+}
+/* Final system control boundaries on Powder and white. */
+.bk .card:not(:has(input:checked)) .ck,.bk .row:not(:has(input:checked)) .rd,.bk .tbox:not(:has(input:checked)) .cb,.bk .chk:not(:has(input:checked)) .cb {
+  box-shadow:inset 0 0 0 1.5px rgba(18,7,9,.5);
+}
+
+/* The approved phone summary is a full Raven screen; native dialog retains
+   focus containment, Escape dismissal and return to the Summary button. */
+.bk .summary-dialog {
+  inset:0; width:100%; height:100dvh; max-height:100dvh;
+  margin:0; padding:0; border-radius:0; background:#0d0507; color:#eef6fa;
+}
+.bk .summary-dialog .ticket {
+  min-height:100dvh; border-radius:0; box-shadow:none;
+  padding:calc(30px + env(safe-area-inset-top)) max(var(--hpad),env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--hpad),env(safe-area-inset-left));
+}
+.bk .summary-dialog .ticket .lbl {
+  padding-right:48px;
+}
+.bk .summary-dialog .sum-close {
+  position:absolute; z-index:2; top:calc(16px + env(safe-area-inset-top));
+  right:max(12px,env(safe-area-inset-right)); display:inline-flex;
+  align-items:center; justify-content:center; width:44px; height:44px;
+  margin:0; padding:0; border-radius:12px; color:#eef6fa; background:rgba(14,8,9,.4);
+  box-shadow:inset 0 0 0 1px rgba(191,227,244,.45);
+}
+.bk .summary-dialog :focus-visible {
+  outline:2px solid var(--powder);
+  outline-offset:2px;
+  box-shadow:0 0 0 6px rgba(255,77,85,.34);
+}
+.bk .tk-tot b.price-pending {
+  font-size:22px;
+  white-space:normal;
+  text-align:right;
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handleWorkerRequest,type WorkerEnv,type StaffContext,type StaffDetailReader} from './cloudflare-worker.ts';
 import {parseStaffBookingId,renderStaffBookingDetail,type StaffBookingDetail} from './staff-booking-detail.ts';
+import type {SavedReview} from './staff-saved-review.ts';
 
 const origin='https://example.workers.dev';
 const id='123e4567-e89b-42d3-a456-426614174001';
@@ -49,8 +50,8 @@ test('private booking details show essential animal-care answers, escaped and no
   assert.match(html,/Rover &amp; &lt;script&gt;/);
   assert.match(html,/&lt;img/);
   assert.match(html,/Address &lt;script&gt;/);
-  assert.doesNotMatch(html,/<script|<img src=x/);
-  assert.match(html,/<img src="\/book\/apex-dog-mark\.svg"/);
+  assert.doesNotMatch(html,/<script(?! defer src="\/site\/staff-nav\.js"><\/script>)|<img src=x/);
+  assert.match(html,/class="ak-st-badge" aria-hidden="true"/);
   assert.doesNotMatch(html,/Send invoice|Mark paid|Approve booking/);
 });
 
@@ -199,4 +200,63 @@ test('detail navigation stays within the filtered lane',async()=>{
   assert.match(html,/Next: Rover Two/);
   assert.doesNotMatch(html,/Rover Three|Previous:/);
   assert.match(html,/staff\/booking\/action\?id=[^"]+&amp;from=run&amp;status=all&amp;q=Rover/);
+});
+
+test('detail highlights the saved estimate and keeps unresolved exact gates in transport review',()=>{
+  const booking:StaffBookingDetail={...detail,status:'reviewing',stayHistory:[],
+    transportLocation:{latitude:33.71,longitude:73.1076,service:'both',customerConfirmed:true,
+      dropoffLatitude:33.58,dropoffLongitude:73.02}};
+  const saved:SavedReview={
+    revision:2,updatedBy:'owner@example.test',updatedAt:detail.createdAt,
+    snapshot:{version:1,booking:{id,customerName:'Fixture',petNames:'Fixture Dog',
+      startDate:detail.startDate,endDate:detail.endDate,synthetic:true},packageChoice:'daily',
+      rateVersion:'fixture',transportService:'both',quote:{
+        startDate:detail.startDate,endDate:detail.endDate,billedDays:3,
+        currency:'PKR',subtotalPkr:8234,totalPkr:8234,discounts:[],lines:[
+          {label:'Boarding <fixture>',quantity:3,unitPricePkr:2500,totalPkr:7500},
+          {label:'Grooming',quantity:1,unitPricePkr:0,totalPkr:0},
+          {label:'Pet transport',quantity:1,unitPricePkr:734,totalPkr:734},
+        ],
+      },transport:{route:{status:'ROUTE_REVIEW_REQUIRED',provider:'Geoapify Routing',
+        routeType:'kennel_access_customer_access_kennel',loopDistanceKm:10,plannedRoundTrips:2,totalDrivenKm:22,
+        retrievedAt:detail.createdAt,kennelPin:{lat:33.31,lon:73.25},kennelAccessWaypoint:{lat:33.33,lon:73.23},
+        customerPin:{lat:33.71,lon:73.1076},dropoffPin:{lat:33.58,lon:73.02},
+        needsStaffConfirmation:true}}},
+  };
+  const render=(value:StaffBookingDetail,estimate:SavedReview|null)=>renderStaffBookingDetail(value,undefined,{
+    email:'staff@example.test',showTools:true,savedEstimate:estimate,currentRateVersion:4,
+  });
+  const html=render(booking,saved);
+  assert.match(html,/physical-nameplate"><h1 tabindex="-1">Rover &amp; &lt;script&gt;/);
+  assert.match(html,/class="estimate-total">PKR 8,234/);
+  assert.match(html,/Boarding &lt;fixture&gt;<\/dt><dd>7,500/);
+  assert.match(html,/<dt>Grooming<\/dt><dd>Free/);
+  assert.match(html,/Saved revision 2/);
+  assert.match(html,/Re-saving uses version 4 and creates a new revision/);
+  assert.match(html,/<strong>3 billed days<\/strong>/);
+  assert.match(html,/<time datetime="2026-12-01">1 Dec<\/time>/);
+  assert.match(html,/Loop 2 · Drop-off on collection · separate gate <span class="chip">Estimate saved for review/);
+  assert.match(html,/aria-current="step"><span class="status-dot" aria-hidden="true"><\/span><b>In review/);
+  assert.match(html,/class="mobile-action">.*href="#stay-decisions">Approve stay/);
+
+  const changed=render({...booking,transportLocation:{...booking.transportLocation!,dropoffLongitude:73.11}},saved);
+  assert.match(changed,/Loop 2 · Drop-off on collection · separate gate <span class="chip">Needs transport review/);
+  assert.match(changed,/class="mobile-action">.*href="#transport">Go to transport/);
+  const unsaved=render(booking,null);
+  assert.match(unsaved,/class="estimate-total">Not saved/);
+  assert.doesNotMatch(unsaved,/PKR 8,234|Open saved estimate PDF/);
+});
+
+test('booking detail can mount a supplied Transport pane without replacing other tabs',()=>{
+  const chrome={email:'staff@example.test',showTools:true};
+  const fragment='<div class="staff-transport"><p>Prepared transport pane</p></div>';
+  const embedded=renderStaffBookingDetail(detail,undefined,{...chrome,transportPane:fragment});
+  assert.ok(embedded.includes('<div class="transport-panels" id="transport">'+fragment+'</div>'));
+  assert.match(embedded,/\.staff-transport \.transport-grid/);
+  assert.match(embedded,/Review price estimate/);
+  assert.doesNotMatch(embedded,/Price pickup \/ drop-off/);
+
+  const fallback=renderStaffBookingDetail(detail,undefined,chrome);
+  assert.match(fallback,/Price pickup \/ drop-off/);
+  assert.doesNotMatch(fallback,/\.staff-transport \.transport-grid/);
 });

@@ -1,17 +1,26 @@
+import {legacyPublicRates} from './rate-card-legacy.ts';
+import {handleBusinessSettings,type BusinessSettingsDeps} from './staff-business-settings.ts';
+import {handleStaffStudio,type StudioDependencies} from './staff-studio.ts';
+import {approvalConfig} from './invoice-workflow-routes.ts';
+import {readEffectiveRateCard} from './rate-card-store.ts';
+import {isIsoDate, type RateTerms} from './rate-card.ts';
 import {staffDetailHref,staffDetailNavigation} from './staff-console.ts';
 import {parseStayDecision,recordStayDecision,StayError} from './staff-stay.ts';
 export {LocationSearchBudget} from './location-search-budget.ts';
 import {renderBrandedStaffPdf} from './branded-invoice-pdf.ts';
 import {invoiceStaffRoute,invoiceWebhookRoute,type InvoiceWorkflowDeps} from './invoice-workflow-routes.ts';
+import {maskedConfiguredPayment,requireFreshTransportEvidence} from './invoice-approval.ts';
+import {loadApprovedInvoice} from './invoice-approval-store.ts';
 import {whatsappWebhookRoute} from './whatsapp-webhook.ts';
-import {renderStaffTransportForm,renderStaffTransportResult,
-  parseStaffTransportSelection} from './staff-transport-review.ts';
+import {renderStaffTransportForm,renderStaffTransportResult,renderStaffTransportFormPane,renderStaffTransportResultPane,
+  parseStaffTransportSelection,transportQuoteFingerprint} from './staff-transport-review.ts';
 import {preparePinnedTransportDraft} from './transport-quote-from-pins.ts';
 import {APEX_KENNEL_LOCATION,APEX_KENNEL_ACCESS,readFixedRouteVerification} from './apex-location-config.ts';
 import type {RouteResult} from './transport-route.ts';
 import type {PetrolRateResult} from './islamabad-petrol-rate.ts';
 import { timingSafeEqual } from 'node:crypto';
 import {verifiedAccessEmail} from './staff-access-jwt.ts';
+import {isStaffOperationalOwner} from './staff-owner-role.ts';
 import {makeReviewSnapshot,saveReviewDraft,loadSavedReview,DraftSaveError,type ReviewSnapshot,type SavedReview,type SaveReviewResult} from './staff-saved-review.ts';
 import {type OwnerAlertIntent,validateOwnerAlertConfig,isSyntheticAlertBooking} from './owner-booking-alerts.ts';
 import {dispatchOwnerAlert,sweepOwnerAlerts} from './owner-alert-store.ts';
@@ -24,7 +33,9 @@ import { persistBookingWithNeon } from './neon-worker-db.ts';
 import type { SavedBooking } from './booking-store.ts';
 import {listStaffBookings,parseStaffFilter,syntheticBookings, type StaffBooking, type StaffFilter} from './staff-bookings.ts';
 import {renderStaffConsoleHtml} from './staff-console.ts';
-import {readStaffInvoiceSource,parseStaffDraftRequest,prepareStaffDraftReview,renderStaffDraftReview,type StaffInvoiceSource} from './staff-invoice-draft.ts';
+import {readStaffInvoiceSource,parseStaffDraftRequest,prepareStaffDraftReview,renderStaffDraftReview,
+  renderStaffEstimatePane,staffInvoiceSourceFromDetail,type EstimateInvoiceReadiness,type StaffInvoiceSource,
+  type StaffDraftReview,type StaffPackageSelection} from './staff-invoice-draft.ts';
 import {resolveSharedGoogleMapsPin,type SharedPinResolution} from './shared-map-pin.ts';
 import {readPinForm,renderStaffPinChecker} from './staff-location.ts';
 import {readStaffBookingDetail,renderStaffBookingDetail,parseStaffBookingId,type StaffBookingDetail} from './staff-booking-detail.ts';
@@ -45,7 +56,10 @@ export type WorkerEnv = {
   STAFF_ACCESS_AUD?: string;
   STAFF_ACCESS_ISSUER?: string;
   STAFF_ALLOWED_EMAILS?: string;
+  APEX_STAFF_OPERATIONAL_OWNER_EMAILS?: string;
   APEX_PUBLIC_BOOKING_ENABLED?: string;
+  APEX_RATE_CARDS_ENABLED?: string;
+  APEX_BUSINESS_SETTINGS_OWNER_EMAIL?: string;
   APEX_STAFF_DRAFTS_ENABLED?: string;
   GEOAPIFY_API_KEY?:string;
   APEX_FIXED_ROUTE_VERIFICATION?:string;
@@ -77,6 +91,9 @@ export type StaffDetailReader=(databaseUrl:string,bookingId:string)=>Promise<Sta
 export type StaffOptions = {context?: StaffContext; list?: StaffList; draft?:StaffDraftReader; detail?:StaffDetailReader; stayDecision?:typeof recordStayDecision; resolvePin?:(url:string)=>Promise<SharedPinResolution>; verifyChallenge?:(token:string,secret:string,hostname:string)=>Promise<boolean>; ownerAlerts?:OwnerAlertDeps; saveReview?:(url:string,snapshot:ReviewSnapshot,revision:number,email:string)=>Promise<SaveReviewResult>; loadReview?:(url:string,bookingId:string)=>Promise<SavedReview|null>;
   transportRoute?:()=>Promise<RouteResult>; transportFuel?:()=>Promise<PetrolRateResult>;
   invoiceWorkflow?:InvoiceWorkflowDeps;
+  readRateCard?:typeof readEffectiveRateCard;
+  businessSettings?:BusinessSettingsDeps;
+  studio?:StudioDependencies;
   emailFeed?:EmailFeedStore;
 };
 
@@ -113,13 +130,13 @@ async function notifyOwnerOfNewBooking(env:WorkerEnv,input:IntakeRequest,saved:S
   if(staff.context?.waitUntil)staff.context.waitUntil(task);else await task;
 }
 
-function html(body: string):Response {
-  return new Response(body, {status:200,headers:{
+function html(body: string,status=200):Response {
+  return new Response(body, {status,headers:{
     'Content-Type':'text/html; charset=utf-8',
     'Cache-Control':'private, no-store',
     'X-Content-Type-Options':'nosniff',
     'X-Robots-Tag':'noindex, nofollow',
-    'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
   }});
 }
 
@@ -217,6 +234,87 @@ async function limitedJson(request: Request, limit = 16_384): Promise<unknown> {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
+async function currentStaffRates(env: WorkerEnv, staff: StaffOptions):Promise<RateTerms|undefined>{
+  if(env.APEX_RATE_CARDS_ENABLED!=='true')return undefined;
+  try{
+    const card=env.DATABASE_URL&&await (staff.readRateCard??readEffectiveRateCard)(env.DATABASE_URL);
+    if(card)return card;
+  }catch{/* Never fall back to historical rates while rate cards are enabled. */}
+  throw new DraftSaveError('Current rate card unavailable',503);
+}
+
+function staffTabUrl(id:string,tab:'transport'|'estimate',lane?:StaffFilter,packageChoice:StaffPackageSelection='auto'):string{
+  const query=new URLSearchParams({id,tab,...(packageChoice==='auto'?{}:{package:packageChoice}),
+    ...(lane?{from:'run',status:lane.status,q:lane.query}:{})});
+  return '/staff/booking?'+query;
+}
+
+/** Render only after the staff route has authorized the actor and validated the booking ID. */
+async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:StaffOptions,email:string,
+  id:string,packageChoice:StaffPackageSelection,transportResult?:{markup:string;status:number}):Promise<Response>{
+  try{
+    const detail=await (staff.detail??readStaffBookingDetail)(databaseUrl,id);
+    if(!detail)return json({error:'Booking not found'},404);
+    let navigation:ReturnType<typeof staffDetailNavigation>|undefined;
+    let lane:StaffFilter|undefined;
+    if(url.searchParams.get('from')==='run'){
+      try{lane=parseStaffFilter(url);}
+      catch{return json({error:'Invalid run sheet filter'},400);}
+      const rows=await (staff.list??listStaffBookings)(databaseUrl,lane);
+      navigation=staffDetailNavigation(rows,id,lane);
+    }
+    const showTools=env.APEX_RATE_CARDS_ENABLED==='true';
+    let savedEstimate:SavedReview|null|undefined,currentRateVersion:number|undefined,estimatePane:string|undefined;
+    let transportPane=transportResult?.markup;
+    if(env.APEX_STAFF_DRAFTS_ENABLED==='true'){
+      const [estimate,rates]=await Promise.allSettled([
+        (staff.loadReview??loadSavedReview)(databaseUrl,id),
+        currentStaffRates(env,staff),
+      ]);
+      if(estimate.status==='fulfilled')savedEstimate=estimate.value;
+      if(rates.status==='fulfilled')currentRateVersion=rates.value?.version;
+      const source=detail.pets.length<100?staffInvoiceSourceFromDetail(detail)
+        :await (staff.draft??readStaffInvoiceSource)(databaseUrl,id).catch(()=>null);
+      const useSaved=!!savedEstimate&&packageChoice==='auto';
+      if(source&&(rates.status==='fulfilled'||useSaved)){
+        const access:EstimateInvoiceReadiness['access']=env.APEX_INVOICE_APPROVAL_ENABLED!=='true'?'disabled'
+          :isStaffOperationalOwner(email,env.APEX_INVOICE_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS)?'owner':'owner-only';
+        const invoice:EstimateInvoiceReadiness={access};
+        if(access==='owner'){
+          invoice.paymentReady=!!maskedConfiguredPayment(approvalConfig(env));
+          if(savedEstimate&&!source.synthetic){
+            const approved=await (staff.invoiceWorkflow?.loadApprovedInvoice??loadApprovedInvoice)(databaseUrl,id).catch(()=>null);
+            invoice.status=approved?.status;
+          }
+        }
+        if(savedEstimate&&source.transportRequested===true){
+          invoice.transportFresh=false;
+          if(savedEstimate.snapshot.transport){
+            try{
+              requireFreshTransportEvidence(savedEstimate.snapshot,new Date());
+              invoice.transportFresh=true;
+            }catch{/* Estimate remains viewable while evidence needs refresh. */}
+          }
+        }
+        try{
+          const selection=useSaved?savedEstimate!.snapshot.packageChoice:packageChoice;
+          const review:StaffDraftReview=rates.status==='fulfilled'
+            ?prepareStaffDraftReview(source,selection,rates.value)
+            :{booking:source,packageChoice:savedEstimate!.snapshot.packageChoice,draft:null,
+              issues:['Current rate card unavailable.'],previewOnly:true,canSend:false,canApprove:false};
+          estimatePane=renderStaffEstimatePane(review,{saved:savedEstimate,currentVersion:currentRateVersion,useSaved,lane,invoice});
+          if(!transportPane&&source.transportRequested===true&&rates.status==='fulfilled'&&estimate.status==='fulfilled'){
+            transportPane=renderStaffTransportFormPane(source,review.packageChoice,savedEstimate?.revision??0,
+              readFixedRouteVerification(env.APEX_FIXED_ROUTE_VERIFICATION),{formAction:staffTabUrl(id,'transport',lane)});
+          }
+        }catch{/* Older booking data must remain visible even when it cannot be priced. */}
+      }
+    }
+    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,currentRateVersion,estimatePane,transportPane}),
+      transportResult?.status??200);
+  }catch{return json({error:'Internal server error'},500);}
+}
+
 /** Exported for request-level unit testing with injected fake persistence. */
 export async function handleWorkerRequest(
   request: Request,
@@ -224,7 +322,22 @@ export async function handleWorkerRequest(
   persist: SaveIntake = persistBookingWithNeon,
   staff: StaffOptions = {},
 ): Promise<Response> {
-  const path = new URL(request.url).pathname;
+  const routeUrl = new URL(request.url);
+  const path = routeUrl.pathname;
+  const transportPanePost=path==='/staff/booking'&&request.method==='POST'&&routeUrl.searchParams.get('tab')==='transport';
+  if(path==='/staff/studio'||path.startsWith('/staff/studio/')||path==='/staff/settings'||path.startsWith('/staff/settings/')){
+    const email=await authorizedStaff(env,staff.context,request);
+    if(!email)return json({error:'Forbidden'},403);
+    if(env.APEX_RATE_CARDS_ENABLED!=='true'||!env.DATABASE_URL)return json({error:'Staff tools unavailable'},503);
+    if(path==='/staff/studio'||path.startsWith('/staff/studio/')){
+      return (await handleStaffStudio(request,env,{email},staff.studio))??json({error:'Not found'},404);
+    }
+    const owner=isStaffOperationalOwner(email,env.APEX_BUSINESS_SETTINGS_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS);
+    const requiresRecent=request.method==='POST'||path==='/staff/settings/payment-verification';
+    const recent=owner&&requiresRecent&&email===await verifiedAccessEmail(
+      request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
+    return handleBusinessSettings(request,env.DATABASE_URL,email,owner,recent,approvalConfig(env),limitedJson,staff.businessSettings);
+  }
   if(path==='/api/whatsapp/webhook')return whatsappWebhookRoute(request,env,{
     applyInvoiceWebhook:staff.invoiceWorkflow?.applyInvoiceWebhook,
     applyOwnerAlertWebhook:staff.ownerAlerts?.applyOwnerAlertWebhook,
@@ -232,7 +345,7 @@ export async function handleWorkerRequest(
   if(path==='/api/owner-alerts/webhook')return ownerAlertRoute(request,env,undefined,staff.ownerAlerts);
   if(path.startsWith('/staff/owner-alerts')){
     const email=await authorizedStaff(env,staff.context,request);
-    if(!email||!env.WHATSAPP_OWNER_EMAIL||email!==env.WHATSAPP_OWNER_EMAIL.trim().toLowerCase())return json({error:'Forbidden'},403);
+    if(!email||!isStaffOperationalOwner(email,env.WHATSAPP_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS))return json({error:'Forbidden'},403);
     if(request.method==='POST'){
       const recent=await verifiedAccessEmail(request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
       if(recent!==email)return json({error:'Reauthenticate with Cloudflare Access'},403);
@@ -243,7 +356,7 @@ export async function handleWorkerRequest(
   if(path.startsWith('/staff/invoices/')){
     if(env.APEX_INVOICE_APPROVAL_ENABLED!=='true')return json({error:'Invoice workflow is disabled'},503);
     const email=await authorizedStaff(env,staff.context,request);
-    if(!email||!env.APEX_INVOICE_OWNER_EMAIL||email!==env.APEX_INVOICE_OWNER_EMAIL.trim().toLowerCase())return json({error:'Forbidden'},403);
+    if(!email||!isStaffOperationalOwner(email,env.APEX_INVOICE_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS))return json({error:'Forbidden'},403);
     if(request.method==='POST'){
       // A fresh signed Access assertion is mandatory even when ctx.access exists.
       const recent=await verifiedAccessEmail(request.headers.get('Cf-Access-Jwt-Assertion'),env.STAFF_ACCESS_ISSUER,env.STAFF_ACCESS_AUD??'',fetch,300);
@@ -264,7 +377,7 @@ export async function handleWorkerRequest(
     headers.set('X-Content-Type-Options','nosniff');
     headers.set('Content-Security-Policy',
       "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-      "font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+      "font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
     return new Response(response.body,{status:response.status,headers});
   }
   if(path==='/book'||path==='/book/'||path.startsWith('/book/')){
@@ -315,6 +428,31 @@ export async function handleWorkerRequest(
     return json({latitude:resolved.pin.lat,longitude:resolved.pin.lon,
       mapsUrl:'https://www.google.com/maps/search/?api=1&query='+
         encodeURIComponent(resolved.pin.lat+','+resolved.pin.lon)});
+  }
+  if(path==='/api/rate-card/current'){
+    if(request.method!=='GET')return json({error:'Method not allowed'},405,{Allow:'GET'});
+    if(env.APEX_RATE_CARDS_ENABLED!=='true')return json({error:'Rates unavailable',code:'RATES_DISABLED',legacy:legacyPublicRates},503);
+    if(!env.DATABASE_URL)return json({error:'Rates unavailable'},503);
+    const params=new URL(request.url).searchParams;
+    const at=params.get('at');
+    if([...params.keys()].some(key=>key!=='at')||params.getAll('at').length>1
+       ||(at!==null&&(!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(at)
+         ||!isIsoDate(at.slice(0,10))||!Number.isFinite(Date.parse(at))))) {
+      return json({error:'Supply an ISO date and time with a time zone.'},400);
+    }
+    try{
+      const card=await (staff.readRateCard??readEffectiveRateCard)(env.DATABASE_URL,at===null?null:new Date(at).toISOString());
+      if(!card)return json({error:'No rate card in effect'},404);
+      // Store a client copy but revalidate with Neon on every reuse, including
+      // after a publish, withdrawal or scheduled start in another Worker isolate.
+      const etag='"rate-card-'+card.version+'"';
+      const headers={'Cache-Control':'private, no-cache',ETag:etag};
+      if(request.headers.get('If-None-Match')===etag)return new Response(null,{status:304,headers});
+      return json({
+        version:card.version,effectiveFrom:new Date(card.effectiveFrom).toISOString(),stdDaily:card.stdDaily,
+        cameraDaily:card.cameraDaily,packageDays:card.packageDays,packageDiscount:card.packageDiscount,
+      },200,headers);
+    }catch{return json({error:'Rates unavailable'},503);}
   }
   if(path===EMAIL_FEED_PATH)return emailFeedRoute(request,env,staff.emailFeed);
   if(path==='/api/book/config'){
@@ -438,32 +576,24 @@ export async function handleWorkerRequest(
       return json({error:'Could not record the stay action'},500);
     }
   }
-  if (path === '/staff/booking') {
+  if (path === '/staff/booking'&&!transportPanePost) {
     if(request.method!=='GET')return json({error:'Method not allowed'},405,{Allow:'GET'});
     if(!env.STAFF_ACCESS_AUD||!env.STAFF_ALLOWED_EMAILS||!env.DATABASE_URL){
       return json({error:'Staff access not configured'},503);
     }
     const email=await authorizedStaff(env,staff.context,request);
     if(!email)return json({error:'Forbidden'},403);
-    let id:string;
-    try{id=parseStaffBookingId(new URL(request.url));}
-    catch{return json({error:'Invalid booking ID'},400);}
+    const url=new URL(request.url);
+    let id:string,packageChoice:StaffPackageSelection;
     try{
-      const detail=await (staff.detail??readStaffBookingDetail)(env.DATABASE_URL,id);
-      if(!detail)return json({error:'Booking not found'},404);
-      const url=new URL(request.url);
-      let navigation:ReturnType<typeof staffDetailNavigation>|undefined;
-      if(url.searchParams.get('from')==='run'){
-        let filter:StaffFilter;
-        try{filter=parseStaffFilter(url);}
-        catch{return json({error:'Invalid run sheet filter'},400);}
-        const rows=await (staff.list??listStaffBookings)(env.DATABASE_URL,filter);
-        navigation=staffDetailNavigation(rows,id,filter);
-      }
-      return html(renderStaffBookingDetail(detail,navigation));
-    }catch{return json({error:'Internal server error'},500);}
+      id=parseStaffBookingId(url);
+      if(url.searchParams.getAll('package').length>1)throw new Error('Duplicate package');
+      packageChoice=parseStaffDraftRequest(url).packageChoice;
+    }
+    catch{return json({error:'Invalid booking ID'},400);}
+    return staffBookingPage(url,env.DATABASE_URL,env,staff,email,id,packageChoice);
   }
-  if(path==='/staff/transport'){
+  if(path==='/staff/transport'||transportPanePost){
     if(request.method!=='GET'&&request.method!=='POST')
       return json({error:'Method not allowed'},405,{Allow:'GET, POST'});
     if(env.APEX_STAFF_DRAFTS_ENABLED!=='true')
@@ -479,8 +609,9 @@ export async function handleWorkerRequest(
         // Chat apps may append attribution fields to staff links.
         // Ignore only known inert UTM parameters, never duplicate IDs.
         const attribution=new Set(['utm_source','utm_medium','utm_campaign','utm_term','utm_content']);
-        if([...url.searchParams.keys()].some(k=>k!=='id'&&!attribution.has(k))||
-           url.searchParams.getAll('id').length!==1)
+        const standalone=url.searchParams.getAll('view');
+        if([...url.searchParams.keys()].some(k=>k!=='id'&&k!=='view'&&!attribution.has(k))||
+           url.searchParams.getAll('id').length!==1||standalone.length>1||standalone.some(value=>value!=='standalone'))
           return json({error:'Invalid booking reference'},400);
         let id:string;
         try{id=parseStaffBookingId(url);}
@@ -489,7 +620,9 @@ export async function handleWorkerRequest(
         if(!source)return json({error:'Booking not found'},404);
         if(source.transportRequested!==true)
           return json({error:'This booking did not request transport'},409);
-        const review=prepareStaffDraftReview(source,'auto');
+        if(env.APEX_RATE_CARDS_ENABLED==='true'&&!standalone.length)
+          return new Response(null,{status:302,headers:{Location:staffTabUrl(id,'transport'),'Cache-Control':'private, no-store'}});
+        const review=prepareStaffDraftReview(source,'auto',await currentStaffRates(env,staff));
         const saved=await (staff.loadReview??loadSavedReview)(env.DATABASE_URL,id);
         return html(renderStaffTransportForm(source,review.packageChoice,saved?.revision??0,fixedRoute));
       }
@@ -505,11 +638,23 @@ export async function handleWorkerRequest(
         if(error instanceof DraftSaveError)return json({error:error.message},error.status);
         return json({error:error instanceof Error?error.message:'Invalid transport request'},400);
       }
+      let lane:StaffFilter|undefined;
+      if(transportPanePost){
+        try{
+          if(routeUrl.searchParams.getAll('tab').length!==1||routeUrl.searchParams.getAll('id').length!==1||
+             parseStaffBookingId(routeUrl)!==selected.bookingId)
+            throw new Error('Mismatched booking');
+          if(routeUrl.searchParams.get('from')==='run')lane=parseStaffFilter(routeUrl);
+        }catch{return json({error:'Invalid booking reference or run sheet filter'},400);}
+      }
       const source=await (staff.draft??readStaffInvoiceSource)(env.DATABASE_URL,selected.bookingId);
       if(!source)return json({error:'Booking not found'},404);
       if(source.transportRequested!==true)
         return json({error:'This booking did not request transport'},409);
-      const review=prepareStaffDraftReview(source,selected.packageChoice);
+      const card=await currentStaffRates(env,staff);
+      if(selected.action==='save'&&String(card?.version??'')!==(selected.reviewedQuote?.split('.')[0]??''))
+        return json({error:'The effective rate card changed or the review is missing. Recalculate the transport estimate before saving.'},409);
+      const review=prepareStaffDraftReview(source,selected.packageChoice,card);
       if(!review.draft)return json({error:'Incomplete boarding estimate'},409);
       const result=await preparePinnedTransportDraft({
         startDate:source.startDate,endDate:source.endDate,
@@ -527,16 +672,26 @@ export async function handleWorkerRequest(
         visit:selected.visit==='both'?'pickup_and_dropoff':selected.visit
       },{
         geoapifyKey:env.GEOAPIFY_API_KEY,
-        route:staff.transportRoute,fetchFuel:staff.transportFuel
+        route:staff.transportRoute,fetchFuel:staff.transportFuel,card
       });
-      const priced=result.route.ok&&result.fuelLookup==='CURRENT_NOTIFIED_RATE'&&
-        !!result.draft.fuelRateSnapshot&&
+      const priced=result.route.ok&&
+        !!(result.draft.fuelRateSnapshot||result.draft.pricingSnapshot?.transport?.fuel.source==='fixed')&&
         result.draft.quote.lines.some(l=>l.label==='Pet transport'&&l.totalPkr>0)&&
         selected.customerConfirmed&&(!!fixedRoute||selected.kennelConfirmed&&selected.accessConfirmed)&&
         (!selected.dropoffPin||selected.dropoffConfirmed);
+      const renderResult=async(changed=false)=>{
+        const status=changed?409:200;
+        if(!transportPanePost)return html(renderStaffTransportResult(source,selected,result,!!fixedRoute,changed),status);
+        const href=staffTabUrl(selected.bookingId,'transport',lane);
+        const markup=renderStaffTransportResultPane(selected,result,!!fixedRoute,changed,{
+          formAction:href,changeHref:staffTabUrl(selected.bookingId,'transport',lane,selected.packageChoice),
+        });
+        return staffBookingPage(routeUrl,env.DATABASE_URL!,env,staff,email,selected.bookingId,selected.packageChoice,{markup,status});
+      };
       if(selected.action==='save'){
-        if(!priced||!result.route.ok||!result.draft.fuelRateSnapshot)
+        if(!priced||!result.route.ok)
           return json({error:'Verified route and current petrol rate required before saving'},409);
+        if(card&&selected.reviewedQuote!==transportQuoteFingerprint(result))return renderResult(true);
         const snapshot=makeReviewSnapshot({
           ...review,draft:result.draft,
           transport:{route:result.route.estimate,fuelRate:result.draft.fuelRateSnapshot}
@@ -547,11 +702,12 @@ export async function handleWorkerRequest(
           env.DATABASE_URL,snapshot,selected.revision,email
         );
         return new Response(null,{status:303,headers:{
-          Location:'/staff/draft/saved?id='+encodeURIComponent(selected.bookingId),
+          Location:transportPanePost?staffTabUrl(selected.bookingId,'estimate',lane)+'#estimate'
+            :'/staff/draft/saved?id='+encodeURIComponent(selected.bookingId),
           'Cache-Control':'private, no-store'
         }});
       }
-      return html(renderStaffTransportResult(source,selected,result,!!fixedRoute));
+      return renderResult();
     }catch(error){
       if(error instanceof DraftSaveError)return json({error:error.message},error.status);
       return json({error:'Unable to prepare transport estimate'},500);
@@ -576,10 +732,18 @@ export async function handleWorkerRequest(
       if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get('content-type')??''))
         return json({error:'Expected browser form'},415);
       try{
+        const url=new URL(request.url);
+        const returnToEstimate=url.searchParams.get('return')==='estimate';
+        let lane:StaffFilter|undefined;
+        if(returnToEstimate&&url.searchParams.get('from')==='run'){
+          try{lane=parseStaffFilter(url);}
+          catch{throw new DraftSaveError('Invalid run sheet filter',400);}
+        }
         const form=await boundedForm(request);
         const allowed=['id','package','revision'];
-        if([...form.keys()].some(k=>!allowed.includes(k))||
-           allowed.some(k=>form.getAll(k).length!==1))
+        const rateCard=form.get('rateCard');
+        if([...form.keys()].some(k=>!allowed.includes(k)&&k!=='rateCard')||
+           allowed.some(k=>form.getAll(k).length!==1)||form.getAll('rateCard').length>1)
           throw new DraftSaveError('Invalid form fields',400);
         const id=form.get('id')??'';
         const packageChoice=form.get('package')??'';
@@ -593,10 +757,14 @@ export async function handleWorkerRequest(
         catch{throw new DraftSaveError('Invalid booking or package',400);}
         const source=await (staff.draft??readStaffInvoiceSource)(env.DATABASE_URL,parsed.bookingId);
         if(!source)return json({error:'Booking not found'},404);
-        const snapshot=makeReviewSnapshot(prepareStaffDraftReview(source,parsed.packageChoice));
+        const card=await currentStaffRates(env,staff);
+        if(card&&rateCard!==String(card.version))throw new DraftSaveError('The effective rate card changed. Reload and review the new estimate.',409);
+        const snapshot=makeReviewSnapshot(prepareStaffDraftReview(source,parsed.packageChoice,card));
         await (staff.saveReview??saveReviewDraft)(env.DATABASE_URL,snapshot,Number(revisionRaw),email);
+        const estimatePage=new URLSearchParams({id,tab:'estimate',...(lane?{from:'run',status:lane.status,q:lane.query}:{})});
         return new Response(null,{status:303,headers:{
-          Location:'/staff/draft/saved?id='+encodeURIComponent(id),
+          Location:returnToEstimate?'/staff/booking?'+estimatePage+'#estimate'
+            :'/staff/draft/saved?id='+encodeURIComponent(id),
           'Cache-Control':'private, no-store'
         }});
       }catch(error){
@@ -643,14 +811,20 @@ export async function handleWorkerRequest(
     let parsed:ReturnType<typeof parseStaffDraftRequest>;
     const url=new URL(request.url);
     const format=url.searchParams.getAll('format');
+    const standalone=url.searchParams.getAll('view');
     if(format.length>1||(format.length===1&&format[0]!=='print'))
       return json({error:'Invalid invoice preview format'},400);
+    if(standalone.length>1||standalone.some(value=>value!=='standalone'))
+      return json({error:'Invalid invoice draft view'},400);
     try{parsed=parseStaffDraftRequest(url);}
     catch{return json({error:'Invalid invoice draft request'},400);}
     try{
       const source=await (staff.draft??readStaffInvoiceSource)(env.DATABASE_URL,parsed.bookingId);
       if(!source)return json({error:'Booking not found'},404);
-      const review=prepareStaffDraftReview(source,parsed.packageChoice);
+      if(!format.length&&!standalone.length&&env.APEX_RATE_CARDS_ENABLED==='true'&&env.APEX_STAFF_DRAFTS_ENABLED==='true')
+        return new Response(null,{status:302,headers:{Location:staffTabUrl(parsed.bookingId,'estimate',undefined,parsed.packageChoice),'Cache-Control':'private, no-store'}});
+      const card=await currentStaffRates(env,staff);
+      const review=prepareStaffDraftReview(source,parsed.packageChoice,card);
       if(format[0]==='print'){
         if(!review.draft||source.transportRequested!==false)
           return json({error:'Complete boarding estimate required for printing'},409);
@@ -661,7 +835,7 @@ export async function handleWorkerRequest(
       if(env.APEX_STAFF_DRAFTS_ENABLED==='true'){
         const saved=await (staff.loadReview??loadSavedReview)(env.DATABASE_URL,parsed.bookingId);
         return html(renderStaffDraftReview(review,'staff',{
-          enableSaving:true,savedRevision:saved?.revision??0
+          enableSaving:true,saved,currentVersion:card?.version
         }));
       }
       return html(renderStaffDraftReview(review));
@@ -683,7 +857,7 @@ export async function handleWorkerRequest(
     catch { return json({error:'Invalid filter'},400); }
     try {
       const rows=await (staff.list??listStaffBookings)(env.DATABASE_URL,filter);
-      return path==='/staff' ? html(renderStaffConsoleHtml(rows,{demo:false,filter,email,selectedId:new URL(request.url).searchParams.get('stay')??undefined}))
+      return path==='/staff' ? html(renderStaffConsoleHtml(rows,{demo:false,filter,email,showToolLinks:env.APEX_RATE_CARDS_ENABLED==='true',selectedId:new URL(request.url).searchParams.get('stay')??undefined}))
         : json({items:rows,limit:50,readOnly:true});
     } catch { return json({error:'Internal server error'},500); }
   }

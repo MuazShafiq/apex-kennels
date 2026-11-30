@@ -10,13 +10,15 @@
 .ak-st-header nav a{display:flex;align-items:center;min-height:44px;padding:0 13px;border-radius:999px;color:inherit;text-decoration:none;border:0;white-space:nowrap}
 .ak-st-header nav a:hover{text-decoration:underline;text-decoration-color:#ff4d55;text-underline-offset:5px}
 .ak-st-header nav a[aria-current=page]{background:#bfe3f4;color:#120709;border:0}
-.ak-st-header .ak-st-who{margin-left:auto;color:#d1c6cd;overflow-wrap:anywhere;font-size:12px}
+.ak-st-header .ak-st-who{display:inline-flex;align-items:center;gap:8px;margin-left:auto;color:#eef7ff;overflow-wrap:anywhere;font-size:13px}
+.ak-st-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#bfe3f4;color:#120709;font-weight:800}
+.ak-st-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ak-st-header :is(a,summary):focus-visible{outline:2px solid #bfe3f4;outline-offset:3px;box-shadow:0 0 0 5px #705964}
 .ak-st-menu{display:none;margin-left:auto}
 .ak-st-menu summary{display:flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid #978991;border-radius:10px;cursor:pointer;list-style:none}
 .ak-st-menu summary::-webkit-details-marker{display:none}
-.ak-st-menu summary::after{content:"";margin-left:9px;width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg) translateY(-2px)}
-.ak-st-menu[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+.ak-st-menu summary::after{content:"";margin-left:10px;width:14px;height:10px;background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat;border-block:1px solid currentColor}
+.ak-st-menu[open] summary::after{background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);border:0}
 .ak-st-header #ak-st-mobile{position:absolute;inset:100% 0 auto;padding:12px clamp(18px,4vw,64px) 20px;background:#180c0f;border-bottom:1px solid #7d6c73;flex-direction:column;align-items:stretch}
 .ak-st-header #ak-st-mobile .ak-st-who{margin:8px 13px 0}
 @media(max-width:899px){.ak-st-header>.ak-st-tabs,.ak-st-header>.ak-st-who{display:none}.ak-st-menu{display:block}}

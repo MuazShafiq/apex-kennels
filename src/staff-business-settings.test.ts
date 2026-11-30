@@ -3,6 +3,7 @@ import test from 'node:test';
 import {handleWorkerRequest, type StaffOptions, type WorkerEnv} from './cloudflare-worker.ts';
 import {handleBusinessSettings} from './staff-business-settings.ts';
 import type {RateCard} from './rate-card.ts';
+import {FUEL_SOURCE} from './islamabad-petrol-rate.ts';
 
 const origin='https://example.workers.dev';
 const owner='fixture-owner@example.test';
@@ -76,6 +77,45 @@ test('payment re-verification is a recent-owner read with masked payment informa
   for(const value of [payment.accountTitle,payment.accountNumber,payment.iban,'signed-session-stand-in'])
     assert(!html.includes(value));
   assert.doesNotMatch(html,/<form|<input/);
+});
+
+test('additional operational owners retain the original settings owner and require an allowlisted recent identity',async()=>{
+  const outside='not-allowlisted@example.test';
+  const added={...env,APEX_STAFF_OPERATIONAL_OWNER_EMAILS:` ${staff.toUpperCase()},${outside} `};
+  for(const email of [owner,staff,outside]){
+    const options={context:context(email),businessSettings:{read}};
+    const page=await handleWorkerRequest(new Request(origin+'/staff/settings',{
+      headers:{'Cf-Access-Jwt-Assertion':'fixture-session'},
+    }),added,undefined,options);
+    assert.equal(page.status,email===outside?403:200);
+    if(email!==outside)assert.match(await page.text(),/id="publish"/);
+    const mutation=await handleWorkerRequest(new Request(api,{method:'POST'}),added,undefined,options);
+    assert.equal(mutation.status,403);
+  }
+});
+
+test('settings exposes a protected verified national fuel baseline and no fallback price',async()=>{
+  const path=origin+'/staff/settings/fuel-baseline';
+  let calls=0;
+  const fuel={pricePkrPerLitre:299.7,effectiveDate:'2026-11-16',retrievedAt:'2026-11-28T09:00:00Z'};
+  const options:StaffOptions={context:context(staff),businessSettings:{fetchFuelBaseline:async()=>{
+    calls++;
+    return {ok:true,rate:{...fuel,product:'Motor Spirit (Petrol)',currency:'PKR',unit:'litre',publisher:'OilPrices.pk',
+      notificationAuthority:'OGRA',sourceUrl:FUEL_SOURCE.primary,geographicBasis:'Pakistan national notified price; Islamabad pump freight excluded',
+      daysSinceEffective:12,requiresStaffReview:true}};
+  }}};
+  assert.equal((await handleWorkerRequest(new Request(path),env,undefined,{...options,context:undefined})).status,403);
+  assert.equal((await handleWorkerRequest(new Request(path,{method:'POST'}),env,undefined,options)).status,405);
+  assert.equal(calls,0);
+  const response=await handleWorkerRequest(new Request(path),env,undefined,options);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{...fuel,attribution:FUEL_SOURCE.attribution});
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  const unavailable=await handleWorkerRequest(new Request(path),env,undefined,{...options,businessSettings:{
+    fetchFuelBaseline:async()=>({ok:false,reason:'UNAVAILABLE_OR_UNVERIFIED',detail:'fixture unavailable'}),
+  }});
+  assert.equal(unavailable.status,503);
+  assert.deepEqual(await unavailable.json(),{error:'Published petrol rate unavailable'});
 });
 
 test('settings publish requires recent owner authentication, same origin and a session-scoped CSRF token',async()=>{

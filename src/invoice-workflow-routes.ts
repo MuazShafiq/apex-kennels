@@ -11,7 +11,7 @@ import {loadSavedReview,DraftSaveError} from './staff-saved-review.ts';
 import {renderInvoiceApprovalPage} from './staff-invoice-approval.ts';
 
 const response=(error:string,status:number)=>new Response(JSON.stringify({error}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
-export const approvalConfig=(env:WorkerEnv):ApprovalConfig=>({enabled:env.APEX_INVOICE_APPROVAL_ENABLED,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED,deliveryEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED,ownerEmail:env.APEX_INVOICE_OWNER_EMAIL,bankDetailsJson:env.APEX_INVOICE_BANK_JSON,manualNumberFloor:env.APEX_INVOICE_MANUAL_NUMBER_FLOOR});
+export const approvalConfig=(env:WorkerEnv):ApprovalConfig=>({enabled:env.APEX_INVOICE_APPROVAL_ENABLED,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED,deliveryEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED,ownerEmail:env.APEX_INVOICE_OWNER_EMAIL,additionalOwnerEmails:env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS,bankDetailsJson:env.APEX_INVOICE_BANK_JSON,manualNumberFloor:env.APEX_INVOICE_MANUAL_NUMBER_FLOOR});
 const deliveryConfig=(env:WorkerEnv)=>({enabled:env.APEX_INVOICE_WHATSAPP_ENABLED,accessToken:env.WHATSAPP_ACCESS_TOKEN??'',phoneNumberId:env.WHATSAPP_PHONE_NUMBER_ID??'',apiVersion:env.WHATSAPP_GRAPH_VERSION??'',template:env.APEX_INVOICE_WHATSAPP_TEMPLATE??'',language:env.APEX_INVOICE_WHATSAPP_LANGUAGE??'en_US'});
 const services={recordInvoiceCorrection,loadInvoiceCorrection,saveOwnerInvoiceEdit,approveInvoice,issueInvoice,loadApprovedInvoice,loadIssuedInvoicePdf,enqueueInvoiceDelivery,loadInvoiceDelivery,dispatchInvoiceDelivery,retryInvoiceDelivery,reconcileInvoiceDelivery,loadSavedReview,applyInvoiceWebhook};
 export type InvoiceWorkflowDeps=Partial<typeof services>;

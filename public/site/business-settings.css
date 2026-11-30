@@ -18,6 +18,14 @@
 .settings-bar :is(a,button):focus-visible{outline-color:var(--powder);box-shadow:0 0 0 5px #755966}
 .settings-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--edge);border-radius:11px;color:var(--raven);text-decoration:none;font-weight:750}
 .settings-secondary:hover{background:var(--powder)}
+.settings-help{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.settings fieldset label>input{flex:none}
+.settings-facts{border-top:1px solid var(--hair);padding-top:14px}
+.settings-example{background:#eef6fb;border-radius:12px;margin-top:16px;padding:12px 14px;overflow-wrap:anywhere}
+.settings-example p{margin:4px 0 0;font-variant-numeric:tabular-nums}
+.settings-roles{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+.settings-roles :is(th,td){text-align:left;padding:9px;border-bottom:1px solid var(--hair);vertical-align:top}
+.settings-roles thead th{font-size:13px;color:var(--muted)}
 .settings dialog{width:min(600px,calc(100% - 28px));max-height:calc(100% - 32px);border:1px solid var(--edge);border-radius:17px;color:var(--raven);padding:clamp(18px,4vw,28px)}.settings dialog::backdrop{background:#180c0faa}.settings-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .settings-diff{width:100%;border-collapse:collapse;margin:16px 0 4px;font-size:14.5px;overflow-wrap:anywhere}
 .settings-diff th{text-align:left;border-bottom:2px solid var(--raven);font-size:12px}
@@ -27,3 +35,4 @@
 .settings [hidden]{display:none!important}
 @media(max-width:1023px){.settings-layout{display:block}.settings-sections{z-index:1;top:0;display:flex;gap:6px;overflow-x:auto;background:#f2f8fc;padding:8px 2px;margin-bottom:9px}.settings-sections a{flex:none;border-color:var(--hair);border-radius:99px;background:white}.settings-sections a[aria-current=location]{color:white;background:var(--raven);box-shadow:none}}
 @media(max-width:640px){.settings-grid,.settings dl{grid-template-columns:minmax(0,1fr)}.settings{padding-bottom:120px}.settings dl{gap:2px}.settings dd{margin-bottom:10px}.settings-bar{position:fixed;inset:auto 0 0;border-radius:12px 12px 0 0;padding:8px 12px max(8px,env(safe-area-inset-bottom));flex-wrap:wrap}.settings-bar span{flex-basis:100%}}
+@media(max-width:420px){.settings-roles :is(th,td){padding:7px 4px;overflow-wrap:anywhere}.settings-roles .settings-chip{padding:4px 8px}}

@@ -8,5 +8,18 @@
       "binding": "APEX_BACKEND",
       "service": "apex-kennels-api"
     }
-  ]
+  ],
+  "env": {
+    "production": {
+      "vars": {
+        "APEX_STAFF_PAGES_ENABLED": "true"
+      },
+      "services": [
+        {
+          "binding": "APEX_BACKEND",
+          "service": "apex-kennels-api"
+        }
+      ]
+    }
+  }
 }

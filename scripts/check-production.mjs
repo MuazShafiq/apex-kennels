@@ -2,6 +2,8 @@
  * No-credential, no-customer-data Apex Worker verification.
  * Retry after merges because GitHub Actions may start before Cloudflare finishes deploying.
  */
+import {assertPagesStaffAccess} from './check-pages-staff-access.mjs';
+
 const workerOrigin='https://apex-kennels-api.muaz-shafiq18.workers.dev';
 const origin=process.env.APEX_WORKER_ORIGIN || workerOrigin;
 const base=new URL(origin);
@@ -25,11 +27,13 @@ async function checkPagesGateway(){
   const blocked=await request('/api/book',{method:'POST',
     headers:{'Content-Type':'application/json','Origin':pages},body:'{}'});
   if(blocked.status!==503)throw new Error('Pages booking POST returned '+blocked.status);
-  for(const path of ['/staff','/staff/api/bookings','/staff/booking/action','/api/ingest']){
+  for(const path of ['/staff','/staff/api/bookings','/staff/booking/action']){
     for(const headers of [{},{'Cf-Access-Jwt-Assertion':'synthetic-invalid-assertion'}]){
-      const privatePath=await request(path,{headers});
-      if(privatePath.status!==404)throw new Error('Pages private route '+path+' returned '+privatePath.status);
+      assertPagesStaffAccess(await request(path,{headers}),path);
     }
+  }
+  for(const path of ['/api/ingest','/api/whatsapp/webhook','/api/invoice-delivery/webhook']){
+    if((await request(path)).status!==404)throw new Error('Pages private API exposed at '+path);
   }
 }
 

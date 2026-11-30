@@ -7,6 +7,8 @@ import {APEX_STAFF_THEME_CSS,APEX_STAFF_BRAND} from './apex-brand.ts';
 import {Client} from '@neondatabase/serverless';
 import {isSyntheticBooking} from './synthetic-booking.ts';
 import type {BoardingDetails,PersonalityTrait} from './boarding-details.ts';
+import {staffTransportPaneCss} from './staff-transport-review.ts';
+import {staffEstimateStyles} from './staff-invoice-draft.ts';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export function parseStaffBookingId(url:URL):string {
@@ -321,6 +323,7 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 .physical-nameplate::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:url(/site/v106/nameplate-texture.webp) right bottom/54% auto no-repeat;mix-blend-mode:screen}
 .physical-nameplate::after{content:"";position:absolute;inset:-7px;border-style:solid;border-width:0 min(6.714em,18vw);border-image:url(/site/v106/nameplate-rim.webp) 0 376 fill / 0 min(6.714em,18vw) stretch;z-index:-1;pointer-events:none}
 .physical-nameplate h1{margin:0;min-width:0;font-size:clamp(25px,4.2vw,54px);font-weight:900;letter-spacing:-.035em;line-height:1.02;overflow-wrap:anywhere;text-transform:uppercase;color:#f1f3f8;text-shadow:0 2px 3px #000}
+.physical-nameplate h1:focus{outline:none}
 .physical-dates{display:flex;gap:10px;align-items:center;min-width:0;font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere}
 .physical-dates::before{content:"";flex:none;width:3px;height:26px;background:#ff4d55;transform:skewX(-23deg)}
 .plaque-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#dce8ee}
@@ -368,7 +371,7 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 .overview-panels .fine{grid-column:1/-1;margin:0}
 .transport-panels .fine{margin:0}.transport-panels .actions{margin-top:0}
 .mobile-action{display:none}
-@media(max-width:900px){.detail-hero{grid-template-columns:1fr}}
+@media(max-width:1239px){.detail-hero{grid-template-columns:1fr}}
 @media(max-width:640px){
   .wrap{margin-top:15px;padding-bottom:100px}
   .detail-nav{margin-bottom:12px}
@@ -383,7 +386,9 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 `;
 
 /** Staff-only HTML. All customer-controlled content is HTML-escaped; no data leaves the server. */
-export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:ReturnType<typeof staffDetailNavigation>,chrome?:{email:string;showTools:boolean;savedEstimate?:SavedReview|null;currentRateVersion?:number}):string {
+export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:ReturnType<typeof staffDetailNavigation>,chrome?:{
+  email:string;showTools:boolean;savedEstimate?:SavedReview|null;currentRateVersion?:number;transportPane?:string;estimatePane?:string;
+}):string {
   const petText=b.pets.length
     ? b.pets.map(p=>esc(p.name)+(p.breed?' ('+esc(p.breed)+')':'')).join(', ')
     : '<span class="missing">No linked pets</span>';
@@ -427,6 +432,10 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
       )+'<p class="fine">Check road access before confirming the transport price.</p>'
     : '';
   const bookingHref=encodeURIComponent(b.id);
+  const transportContent=chrome?.transportPane??
+    ((transport||section('Transport',value('Requested transport',yesNo(b.pickupDropoffRequested))))
+      +(b.pickupDropoffRequested===true||b.transportLocation
+        ?'<div class="actions"><a class="action" href="/staff/transport?id='+bookingHref+'&amp;view=standalone">Price pickup / drop-off</a></div>':''));
   const checkedIn=b.status==='approved'&&!!b.stayHistory?.some(event=>event.action==='check_in');
   const status=checkedIn?'Checked in':b.status==='reviewing'?'In review':b.status.charAt(0).toUpperCase()+b.status.slice(1);
   const latest=b.stayHistory?.at(-1);
@@ -443,26 +452,27 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
   const plateDates=days===undefined?b.startDate+' → '+b.endDate:localDate.formatRange(asLocalDay(b.startDate),asLocalDay(b.endDate));
   const savedVersion=saved?.snapshot.pricingSnapshot?.rateCardVersion;
   const currentVersion=chrome?.currentRateVersion;
-  const estimate='<section class="panel estimate" id="estimate"><h2>Estimate &amp; invoice</h2>'
+  const estimate=chrome?.estimatePane??('<section class="panel estimate" id="estimate"><h2>Estimate &amp; invoice</h2>'
     +(saved?'<p>Saved revision '+saved.revision+' · PKR '+pkr(saved.snapshot.quote.totalPkr)+'</p>'
       +'<p>'+(savedVersion===undefined?'Saved before versioned rate cards.':'Saved on rate card version '+savedVersion+'.')
       +(currentVersion===undefined?'':' Re-saving uses version '+currentVersion+' and creates a new revision.')+'</p>'
       +'<p><a href="/staff/draft/saved.pdf?id='+bookingHref+'">Open saved estimate PDF</a></p>'
       :'<p>Review boarding rates and saved pricing for this stay.</p>')
-    +'<a class="action" href="/staff/draft?id='+bookingHref+'">Review price estimate</a></section>';
+    +'<a class="action" href="/staff/draft?id='+bookingHref+'&amp;view=standalone">Review price estimate</a></section>');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
    +'<meta name="viewport" content="width=device-width,initial-scale=1">'
    +'<meta name="robots" content="noindex,nofollow"><title>Apex | Booking details</title>'
-   +(chrome?staffNavAssets:'')+'<style>'+APEX_STAFF_THEME_CSS+detailStyles+'</style></head><body>'
+   +(chrome?staffNavAssets:'')+'<style>'+APEX_STAFF_THEME_CSS+detailStyles
+   +(chrome?.transportPane?staffTransportPaneCss:'')+(chrome?.estimatePane?staffEstimateStyles:'')+'</style></head><body>'
    +(chrome?renderStaffNav('run',chrome.showTools,chrome.email):'')+'<main class="wrap">'+(chrome?'':APEX_STAFF_BRAND)
    +'<nav class="detail-nav" aria-label="Run sheet navigation"><div class="detail-crumb">'
-   +'<a href="'+esc(navigation?.back??('/staff?stay='+bookingHref+'#selected-stay'))+'">← Run sheet</a>'
+   +'<a href="'+esc(navigation?.back??('/staff?stay='+bookingHref+'&focus=stay#selected-stay'))+'">← Run sheet</a>'
    +(navigation?.position?'<span>'+esc(navigation.position)+'</span>':'')+'</div>'
    +'<div class="detail-siblings">'
    +(navigation?.previous?'<a href="'+esc(navigation.previous.href)+'">Previous: '+esc(navigation.previous.name)+'</a>':'')
    +(navigation?.next?'<a href="'+esc(navigation.next.href)+'">Next: '+esc(navigation.next.name)+'</a>':'')+'</div></nav>'
    +'<div class="detail-hero"><header class="booking-plaque"><span class="booking-ref">REF · '+esc(b.id.slice(0,8).toUpperCase())+'</span>'
-   +'<div class="physical-nameplate"><h1>'+esc(names)+'</h1><span class="physical-dates" aria-hidden="true">'+esc(plateDates)+'</span></div>'
+   +'<div class="physical-nameplate"><h1 tabindex="-1">'+esc(names)+'</h1><span class="physical-dates" aria-hidden="true">'+esc(plateDates)+'</span></div>'
    +'<div><div class="plaque-status"><span class="chip" data-status="'+esc(checkedIn?'checked-in':b.status)+'">'+esc(status)+'</span>'
    +(latest?'<span>'+esc(eventLabels[latest.action])+' by '+esc(latest.actor)+' · '+esc(dateTime(latest.recorded_at))+'</span>':'')
    +'</div><p class="plaque-meta">'+esc(meta)+'</p></div></header>'+renderEstimateSummary(saved)+'</div>'
@@ -479,9 +489,7 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
    +value('Owner email',present(b.email))
    +'</dl></section>'+form
    +'<p class="fine">Health and care details came from the owner. Confirm anything unclear before accepting the booking.</p></div>'
-   +'<div class="transport-panels" id="transport">'+(transport||section('Transport',value('Requested transport',yesNo(b.pickupDropoffRequested))))
-   +(b.pickupDropoffRequested===true||b.transportLocation
-     ?'<div class="actions"><a class="action" href="/staff/transport?id='+bookingHref+'">Price pickup / drop-off</a></div>':'')+'</div>'
+   +'<div class="transport-panels" id="transport">'+transportContent+'</div>'
    +estimate+controls.history+'<div class="mobile-action"><p>'+next.prompt+'</p><a class="action" data-detail-jump href="'
    +next.target+'">'+next.label+'</a></div>'
    +'</main></body></html>';

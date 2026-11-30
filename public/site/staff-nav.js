@@ -54,6 +54,10 @@ for (const link of document.querySelectorAll('[data-staff-select]')) {
   });
 }
 
+if (location.pathname === '/staff' && new URLSearchParams(location.search).get('focus') === 'stay') {
+  document.querySelector('[data-staff-select][aria-current=true]')?.focus();
+}
+
 const detailTabs = document.querySelector('[data-detail-tabs]');
 if (detailTabs) {
   const tabs = [...detailTabs.querySelectorAll('a')];
@@ -76,13 +80,26 @@ if (detailTabs) {
       }
       if (focus) tabs[index].focus();
     }
-    const locationIndex = () => Math.max(0,tabs.findIndex(tab => tab.hash === location.hash));
+    const locationIndex = () => {
+      const hashIndex = tabs.findIndex(tab => tab.hash === location.hash);
+      if (hashIndex >= 0) return hashIndex;
+      const requested = new URLSearchParams(location.search).get('tab');
+      return Math.max(0,panels.findIndex(panel => panel.id === requested));
+    };
+    const tabUrl = (index, hash) => {
+      const url = new URL(location.href);
+      if (index >= 0) url.searchParams.set('tab',panels[index].id);
+      url.hash = hash;
+      return url;
+    };
     const navigate = index => {
-      history.replaceState(history.state,'',tabs[index].hash);
+      history.replaceState(history.state,'',tabUrl(index,tabs[index].hash));
       showTab(index,true);
     };
     showTab(locationIndex());
+    document.querySelector('.physical-nameplate h1')?.focus({preventScroll:true});
     window.addEventListener('hashchange',()=>showTab(locationIndex()));
+    window.addEventListener('popstate',()=>showTab(locationIndex()));
     for (const link of document.querySelectorAll('[data-detail-jump]')) {
       link.addEventListener('click', event => {
         if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -91,7 +108,8 @@ if (detailTabs) {
         event.preventDefault();
         const index = panels.indexOf(target);
         if (index >= 0) showTab(index);
-        if (location.hash !== link.hash) history.pushState(history.state,'',link.hash);
+        const next = tabUrl(index,link.hash);
+        if (location.href !== next.href) history.pushState(history.state,'',next);
         target.focus({preventScroll:true});
         target.scrollIntoView({block:'start'});
       });

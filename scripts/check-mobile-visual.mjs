@@ -6,7 +6,7 @@ import {handleBusinessSettings} from '../src/staff-business-settings.ts';
 import {renderStaffConsoleHtml} from '../src/staff-console.ts';
 import {syntheticBookings} from '../src/staff-bookings.ts';
 import {renderStaffTransportForm} from '../src/staff-transport-review.ts';
-import {renderStaffBookingDetail} from '../src/staff-booking-detail.ts';
+import {handleWorkerRequest} from '../src/cloudflare-worker.ts';
 import {renderStaffDraftReview,prepareStaffDraftReview} from '../src/staff-invoice-draft.ts';
 import {renderStaffPinChecker} from '../src/staff-location.ts';
 import {renderInvoiceApprovalPage} from '../src/staff-invoice-approval.ts';
@@ -40,12 +40,23 @@ const pages={
   '/staff/invoices/review':renderInvoiceApprovalPage({saved:{snapshot:makeReviewSnapshot(prepareStaffDraftReview({...demoSource,transportRequested:false,transportLocation:undefined},'daily')),revision:1,updatedBy:'owner@example.test',updatedAt:new Date().toISOString()},approvalEnabled:true,issuanceEnabled:false,sendEnabled:false}),
   '/demo/staff':renderStaffConsoleHtml(syntheticBookings,{demo:true,filter:{query:'',status:'all'}}),
   '/staff/transport':renderStaffTransportForm(demoSource,'daily',0),
-  '/staff/booking':renderStaffBookingDetail(detail,undefined,{email:'owner@example.test',showTools:true}),
   '/staff/draft':renderStaffDraftReview(prepareStaffDraftReview(demoSource,'daily')),
   '/staff/location':renderStaffPinChecker()
 };
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url??'/', 'http://127.0.0.1');
+  if(url.pathname==='/staff/booking'){
+    if(!url.searchParams.has('id'))url.searchParams.set('id',detail.id);
+    const response=await handleWorkerRequest(new Request(url),{
+      DATABASE_URL:'synthetic-no-database',STAFF_ACCESS_AUD:'synthetic-audience',STAFF_ALLOWED_EMAILS:'owner@example.test',
+      APEX_STAFF_DRAFTS_ENABLED:'true',APEX_RATE_CARDS_ENABLED:'true',
+    },undefined,{
+      context:{access:{aud:'synthetic-audience',getIdentity:async()=>({email:'owner@example.test'})}},
+      detail:async()=>detail,readRateCard:async()=>rate,loadReview:async()=>null,
+    });
+    res.writeHead(response.status,Object.fromEntries(response.headers));
+    res.end(Buffer.from(await response.arrayBuffer()));return;
+  }
   if(url.pathname.startsWith('/staff/settings')){
     const headers=new Headers({...req.headers,'Cf-Access-Jwt-Assertion':'synthetic-settings-fixture'});
     const method=req.method;
@@ -198,12 +209,21 @@ try{
    }
    if(label==='detail'){
      const overview=page.getByRole('tab',{name:'Overview'});
+     const transport=page.getByRole('tab',{name:'Transport'});
+     const estimate=page.getByRole('tab',{name:'Estimate & invoice'});
      await overview.waitFor();
      assert(await overview.getAttribute('aria-selected')==='true',name+' Overview not selected');
      await overview.press('ArrowRight');
-     assert(await page.getByRole('tab',{name:'Transport'}).getAttribute('aria-selected')==='true', name+' keyboard did not select Transport');
+     assert(await transport.getAttribute('aria-selected')==='true', name+' keyboard did not select Transport');
      assert(!(await page.locator('#overview').isVisible())&&await page.locator('#transport').isVisible(),name+' detail tab panel visibility');
-     await page.getByRole('tab',{name:'Overview'}).click();
+     assert(await page.locator('#transport form').getAttribute('action')==='/staff/booking?id='+detail.id+'&tab=transport',name+' Transport left protected detail');
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' embedded transport overlaps viewport');
+     await transport.press('ArrowRight');
+     assert(await estimate.getAttribute('aria-selected')==='true',name+' keyboard did not select Estimate');
+     assert(new URL(page.url()).searchParams.get('tab')==='estimate',name+' query link did not keep the active tab');
+     assert(await page.locator('#estimate').getByText('Review transport before saving', {exact:false}).isVisible(),name+' transport pricing prerequisite is missing');
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' embedded estimate overlaps viewport');
+     await overview.click();
    }
    if(label==='settings'){
      await page.getByRole('heading',{name:'Business settings.'}).waitFor();

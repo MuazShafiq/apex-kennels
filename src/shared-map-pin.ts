@@ -29,6 +29,12 @@ function pakistanPin(lat:number,lon:number):GeoPin|null{
     lat>=23&&lat<=38&&lon>=60&&lon<=78 ? {lat,lon} : null;
 }
 
+function matchesCoordinateTitle(title:string,coordinate:number):boolean{
+  if(Number(title)===coordinate)return true;
+  const digits=title.split('.')[1]?.length??0;
+  return digits>=6&&digits<=100&&Number(coordinate.toFixed(digits))===Number(title);
+}
+
 /** Collect every explicit destination signal before selecting one. Viewports are ignored. */
 function exactGooglePin(url:URL,includeQuery:boolean):{pin:GeoPin;type:'explicit_coordinates'|'google_maps_place'}|null{
   if(!allowedGoogleMaps(url)||url.hostname.toLowerCase()===SHORT_HOST)return null;
@@ -51,7 +57,13 @@ function exactGooglePin(url:URL,includeQuery:boolean):{pin:GeoPin;type:'explicit
     if(coordinatePlace){
       const pin=pakistanPin(Number(coordinatePlace[1]),Number(coordinatePlace[2]));
       if(!pin)return null;
-      pins.push(pin);
+      // Native Android shares can round the numeric title to six places while
+      // keeping the selected pin at seven. Keep the precise marker and require
+      // every marker to agree with the title at the title's stated precision.
+      if(pins.length){
+        if(pins.some(marker=>!matchesCoordinateTitle(coordinatePlace[1],marker.lat)||
+          !matchesCoordinateTitle(coordinatePlace[2],marker.lon)))return null;
+      }else pins.push(pin);
     }
     const hasPlacePin=pins.length>0;
     // Always detect conflicting coordinate queries, even for the place parser.

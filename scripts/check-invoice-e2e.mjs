@@ -25,7 +25,7 @@ const template=new Uint8Array(await readFile(new URL('../public/invoice/branded-
 const editorScript=await readFile(new URL('../public/book/owner-invoice-editor.js',import.meta.url));
 const mark=await readFile(new URL('../public/book/apex-dog-mark.svg',import.meta.url));
 const bank={bank:'HBL',accountTitle:'SYNTHETIC BROWSER TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'};
-const env={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_ISSUANCE_ENABLED:'true',APEX_INVOICE_WHATSAPP_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),APEX_INVOICE_MANUAL_NUMBER_FLOOR:'0100',STAFF_ACCESS_AUD:audience,STAFF_ACCESS_ISSUER:issuer,STAFF_ALLOWED_EMAILS:owner,WHATSAPP_ACCESS_TOKEN:'synthetic-browser-token-'.repeat(3),WHATSAPP_PHONE_NUMBER_ID:'123456789012',WHATSAPP_GRAPH_VERSION:'v24.0',APEX_INVOICE_WHATSAPP_TEMPLATE:'synthetic_invoice_pdf',ASSETS:{fetch:async request=>new URL(request.url).pathname==='/invoice/branded-artwork.pdf'?new Response(template,{headers:{'Content-Type':'application/pdf'}}):new Response('Not found',{status:404})}};
+const env={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_ISSUANCE_ENABLED:'true',APEX_INVOICE_WHATSAPP_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),STAFF_ACCESS_AUD:audience,STAFF_ACCESS_ISSUER:issuer,STAFF_ALLOWED_EMAILS:owner,WHATSAPP_ACCESS_TOKEN:'synthetic-browser-token-'.repeat(3),WHATSAPP_PHONE_NUMBER_ID:'123456789012',WHATSAPP_GRAPH_VERSION:'v24.0',APEX_INVOICE_WHATSAPP_TEMPLATE:'synthetic_invoice_pdf',ASSETS:{fetch:async request=>new URL(request.url).pathname==='/invoice/branded-artwork.pdf'?new Response(template,{headers:{'Content-Type':'application/pdf'}}):new Response('Not found',{status:404})}};
 const originalFetch=globalThis.fetch;
 let jwksRequests=0;
 globalThis.fetch=async target=>{
@@ -58,7 +58,7 @@ const deps={
   loadApprovedInvoice:async(_url,id)=>invoice&&[invoice.id,invoice.snapshot.review.booking.id].includes(id)?structuredClone(invoice):null,
   approveInvoice:async(_url,input,actor,config)=>{
     requireInvoiceOwner(actor,config);
-    const snapshot=prepareApproval(fixture,input,actor,config);
+    const snapshot=prepareApproval(fixture,{...input,invoiceNumber:'2300'},actor,config);
     if(invoice)return structuredClone(invoice);
     effects.approvals++;invoice={id:randomUUID(),snapshot:structuredClone(snapshot),status:'approved'};return structuredClone(invoice);
   },
@@ -151,12 +151,9 @@ try{
   assert.equal(fixture.snapshot.quote.totalPkr,7700);assert.equal(fixture.snapshot.ownerOverride.history.at(-1).action,'edit');
   pass('owner arbitrary rows, discounts, reorder, undo, save/reopen/reset and accessible failure preserve edits');
   reset();await goReview();
-  await page.getByLabel('Four-digit invoice number').focus();
-  assert(await page.getByLabel('Four-digit invoice number').evaluate(el=>el===document.activeElement));
   assert(await page.getByLabel('Consenting WhatsApp number').count()===1);
   const layout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,overlap:[...document.querySelectorAll('.check')].some(el=>el.querySelector('input').getBoundingClientRect().right>el.querySelector('span').getBoundingClientRect().left)}));
   assert(layout.scroll<=layout.width+2);assert.equal(layout.overlap,false);
-  await page.getByLabel('Four-digit invoice number').fill('0101');
   await page.getByLabel('Consenting WhatsApp number').fill('03000000000');
   await page.getByLabel('Consent time (UTC ISO timestamp)').fill(new Date().toISOString());
   await page.getByLabel('Consent evidence reference',{exact:true}).fill('Synthetic browser invoice PDF opt-in reference');
@@ -188,11 +185,10 @@ try{
     assert.equal(await page.getByLabel('Consenting WhatsApp number').count(),0);
     assert.equal(await page.getByRole('button',{name:'Approve, issue & send',exact:true}).count(),0);
     const forbidden=await context.request.post(origin+'/staff/invoices/approve',{headers:{Origin:origin},
-      form:{id:fixture.snapshot.booking.id,revision:'1',invoiceNumber:'0103',confirmed:'true',intent:'issue_and_send'},
+      form:{id:fixture.snapshot.booking.id,revision:'1',confirmed:'true',intent:'issue_and_send'},
       maxRedirects:0});
     assert.equal(forbidden.status(),503);
     assert.deepEqual(effects,beforeIssueOnly);
-    await page.getByLabel('Four-digit invoice number').fill('0103');
     await confirm();await submit('Approve & issue');
     assert.equal(invoice.status,'issued');
     assert.equal(invoice.snapshot.deliveryRequested,false);
@@ -203,7 +199,6 @@ try{
     env.APEX_INVOICE_ISSUANCE_ENABLED='false';
     await goReview();
     assert.equal(await page.getByRole('button',{name:'Approve & issue',exact:true}).count(),0);
-    await page.getByLabel('Four-digit invoice number').fill('0104');
     await confirm();await submit('Approve snapshot');
     assert.equal(invoice.status,'approved');
     assert.equal((await post('issue')).status(),503);
@@ -222,8 +217,8 @@ try{
 
   // Simulate interruption AFTER approval but BEFORE issuance, then exercise
   // the actual recovery form against the frozen intent and recorded consent.
-  reset();const recoveryInput={bookingId:fixture.snapshot.booking.id,revision:1,invoiceNumber:'0102',confirmed:true,transportVerified:false,fuelVerified:false,deliveryRequested:true,consent:{phone:'03000000000',purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic recovery consent'}};
-  await deps.approveInvoice(env.DATABASE_URL,recoveryInput,owner,{enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify(bank),manualNumberFloor:'0100'});
+  reset();const recoveryInput={bookingId:fixture.snapshot.booking.id,revision:1,confirmed:true,transportVerified:false,fuelVerified:false,deliveryRequested:true,consent:{phone:'03000000000',purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic recovery consent'}};
+  await deps.approveInvoice(env.DATABASE_URL,recoveryInput,owner,{enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify(bank)});
   await page.goto(origin+'/staff/invoices/view?id='+invoice.id);
   assert.equal(await page.getByRole('button',{name:'Continue approved delivery'}).count(),1);
   await confirm();await submit('Continue approved delivery');

@@ -1,6 +1,7 @@
 import {Client} from '@neondatabase/serverless';
 import {InvoiceApprovalError,INVOICE_UUID,requireInvoiceOwner,type ApprovalConfig} from './invoice-approval.ts';
 import type {InvoiceDb} from './invoice-approval-store.ts';
+import {highestReservedInvoiceNumberSql,lockInvoiceNumberSql} from './invoice-number.ts';
 
 export type InvoiceCorrection={kind:'cancel'|'replace';reason:string;replacementNumber?:string;replacementReference?:string;actor:string;createdAt:string};
 export type CorrectionInput=Pick<InvoiceCorrection,'kind'|'reason'|'replacementNumber'|'replacementReference'>;
@@ -33,7 +34,7 @@ export async function recordInvoiceCorrection(url:string,id:string,actor:string,
     throw new InvoiceApprovalError('Provide a correction reason and, for a manual replacement, its four-digit number and evidence reference',422);
   const db=makeDb(url);await db.connect();try{await db.query('BEGIN');try{
     // Same sequence lock as approval reserves manual replacement numbers too.
-    await db.query('SELECT pg_advisory_xact_lock(617340024)');
+    await db.query(lockInvoiceNumberSql);
     await lockUncorrectedInvoice(db,id);
     const invoice=(await db.query('SELECT status FROM public.approved_invoices WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(!invoice)throw new InvoiceApprovalError('Invoice not found',404);
@@ -41,8 +42,7 @@ export async function recordInvoiceCorrection(url:string,id:string,actor:string,
     if(delivery&&['sending','ambiguous'].includes(String(delivery.state)))throw new InvoiceApprovalError('Reconcile the in-flight delivery outcome before recording a correction',409);
     if(input.kind==='replace'){
       if(invoice.status!=='issued')throw new InvoiceApprovalError('Only an issued invoice can reference a manual replacement',409);
-      if(!/^\d{4}$/.test(config.manualNumberFloor??'')||Number(input.replacementNumber)<=Number(config.manualNumberFloor))throw new InvoiceApprovalError('Replacement number must follow the verified manual sequence',422);
-      const latest=await db.query("SELECT MAX(n::integer) AS last_number FROM (SELECT invoice_number AS n FROM public.approved_invoices UNION ALL SELECT invoice_number FROM public.invoices WHERE invoice_number ~ '^[0-9]{4}$' UNION ALL SELECT replacement_number FROM public.invoice_corrections WHERE replacement_number IS NOT NULL) reserved");
+      const latest=await db.query('SELECT ('+highestReservedInvoiceNumberSql+') AS last_number');
       if(Number(input.replacementNumber)<=Number(latest.rows[0]?.last_number??0))throw new InvoiceApprovalError('Replacement number must follow all reserved invoice numbers',409);
     }
     await db.query('INSERT INTO public.invoice_corrections(invoice_id,kind,reason,replacement_number,replacement_reference,actor) VALUES($1,$2,$3,$4,$5,$6)',[id,input.kind,input.reason.trim(),input.replacementNumber??null,input.replacementReference?.trim()??null,actor]);

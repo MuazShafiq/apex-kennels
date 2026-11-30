@@ -1,4 +1,5 @@
 import {Client, neon} from '@neondatabase/serverless';
+import {highestReservedInvoiceNumberSql} from './invoice-number.ts';
 import {
   cardAt, karachiDay, parseCardDraft, planPublish,
   type CardDraft, type PublishRequest, type RateCard,
@@ -48,11 +49,7 @@ export async function readBusinessSettings(databaseUrl: string) {
     (SELECT jsonb_agg(to_jsonb(cards) ORDER BY version DESC)
       FROM (SELECT ${cardColumns} FROM public.rate_cards) AS cards) AS cards,
     (SELECT to_jsonb(impact) FROM (${countImpacts}) AS impact) AS impact,
-    (SELECT max(n) FROM (
-      SELECT invoice_number::integer AS n FROM public.invoices WHERE invoice_number ~ '^[0-9]{4}$'
-      UNION ALL SELECT invoice_number::integer FROM public.approved_invoices
-      UNION ALL SELECT replacement_number::integer FROM public.invoice_corrections
-    ) AS numbers) AS reserved_number`);
+    (${highestReservedInvoiceNumberSql}) AS reserved_number`);
   const now = new Date(String(row.now));
   const cards = row.cards as RateCard[];
   return {

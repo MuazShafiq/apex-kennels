@@ -12,10 +12,10 @@ import {prepareApproval,type ApprovedInvoice} from './invoice-approval.ts';
 const owner='owner@example.test',id='123e4567-e89b-42d3-a456-426614174001';
 const origin='https://example.test';
 const bank={bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'};
-const env:WorkerEnv={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),APEX_INVOICE_MANUAL_NUMBER_FLOOR:'0100',STAFF_ACCESS_AUD:'synthetic-invoice-audience-123',STAFF_ACCESS_ISSUER:'https://invoice-test.cloudflareaccess.com',STAFF_ALLOWED_EMAILS:owner+',staff@example.test'};
+const env:WorkerEnv={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),STAFF_ACCESS_AUD:'synthetic-invoice-audience-123',STAFF_ACCESS_ISSUER:'https://invoice-test.cloudflareaccess.com',STAFF_ALLOWED_EMAILS:owner+',staff@example.test'};
 // Unmarked fixture exercises the real-record branch with injected fakes only.
 function saved():SavedReview{return {snapshot:makeReviewSnapshot(prepareStaffDraftReview({bookingId:id,customerName:'Workflow Fixture Owner',petNames:'Synthetic Dog',petCount:1,startDate:'2026-11-15',endDate:'2026-11-17',status:'requested',cameraCageRequested:false,transportRequested:false,synthetic:false},'daily')),revision:1,updatedBy:owner,updatedAt:new Date().toISOString()};}
-function invoice():ApprovedInvoice{return {id,snapshot:prepareApproval(saved(),{bookingId:id,revision:1,invoiceNumber:'0101',confirmed:true,transportVerified:false,fuelVerified:false,consent:{phone:'03000000000',purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic consent only'}},owner,{enabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify(bank),manualNumberFloor:'0100'}),status:'approved'};}
+function invoice():ApprovedInvoice{return {id,snapshot:prepareApproval(saved(),{bookingId:id,revision:1,invoiceNumber:'2300',confirmed:true,transportVerified:false,fuelVerified:false,consent:{phone:'03000000000',purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic consent only'}},owner,{enabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify(bank)}),status:'approved'};}
 function req(action:string,fields?:Record<string,string>):Request{return new Request(origin+'/staff/invoices/'+action+(fields?'':'?id='+id),fields?{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id,confirmed:'true',...fields})}:undefined);}
 const context=(email=owner)=>({access:{aud:env.STAFF_ACCESS_AUD!,getIdentity:async()=>({email})}});
 
@@ -26,7 +26,7 @@ test('invoice endpoints default closed and never trust unsigned owner headers or
   }
   assert.equal((await handleWorkerRequest(req('review'),env)).status,403);
   assert.equal((await handleWorkerRequest(req('review'),env,undefined,{context:context('staff@example.test')})).status,403);
-  assert.equal((await handleWorkerRequest(req('approve',{revision:'1',invoiceNumber:'0101'}),env,undefined,{context:context()})).status,403);
+  assert.equal((await handleWorkerRequest(req('approve',{revision:'1'}),env,undefined,{context:context()})).status,403);
 });
 
 test('fresh signed Access identity required for mutations even when ctx.access is present',async()=>{
@@ -43,7 +43,7 @@ test('fresh signed Access identity required for mutations even when ctx.access i
   let approvals=0;
   try{
     for(const overrides of [{iat:Math.floor(Date.now()/1000)-301},{iat:undefined},{email:'staff@example.test'},{aud:'wrong-audience'},{}]){
-      const request=req('approve',{revision:'1',invoiceNumber:'0101'});request.headers.set('Cf-Access-Jwt-Assertion',token(overrides));
+      const request=req('approve',{revision:'1'});request.headers.set('Cf-Access-Jwt-Assertion',token(overrides));
       const result=await handleWorkerRequest(request,env,undefined,{context:context(),invoiceWorkflow:{loadInvoiceCorrection:async()=>null,approveInvoice:async(_url,input,actor)=>{assert.equal(actor,owner);assert.equal(input.revision,1);approvals++;return invoice();}}});
       assert.equal(result.status,Object.keys(overrides).length?403:303);
     }
@@ -54,10 +54,10 @@ test('fresh signed Access identity required for mutations even when ctx.access i
 test('mutation validates same origin, exact fields, confirmations, bounded body and owner before persistence',async()=>{
   let writes=0;
   const deps:InvoiceWorkflowDeps={loadInvoiceCorrection:async()=>null,approveInvoice:async()=>{writes++;return invoice();}};
-  const cross=req('approve',{revision:'1',invoiceNumber:'0101'});cross.headers.set('Origin','https://attacker.test');
+  const cross=req('approve',{revision:'1'});cross.headers.set('Origin','https://attacker.test');
   assert.equal((await invoiceStaffRoute(cross,env,owner,deps)).status,403);
-  assert.equal((await invoiceStaffRoute(req('approve',{revision:'1',invoiceNumber:'0101'}),env,'staff@example.test',deps)).status,403);
-  const invalidFields:Record<string,string>[]=[{email:owner},{confirmed:'false'},{revision:'1e3'},{revision:'1',invoiceNumber:'0101',extra:'x'}];
+  assert.equal((await invoiceStaffRoute(req('approve',{revision:'1'}),env,'staff@example.test',deps)).status,403);
+  const invalidFields:Record<string,string>[]=[{email:owner},{confirmed:'false'},{revision:'1e3'},{revision:'1',invoiceNumber:'9999'},{revision:'1',extra:'x'}];
   for(const fields of invalidFields)assert.equal((await invoiceStaffRoute(req('approve',fields),env,owner,deps)).status,400);
   const huge=req('approve',{evidence:'x'.repeat(5000)});assert.equal((await invoiceStaffRoute(huge,env,owner,deps)).status,413);
   const duplicate=new Request(origin+'/staff/invoices/approve',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'id='+id+'&id='+id+'&confirmed=true'});
@@ -110,7 +110,7 @@ test('one confirmed approval runs issue and dispatch; interrupted approved inten
   const approved=invoice();approved.snapshot.deliveryRequested=true;
   const calls:string[]=[];
   const deps:InvoiceWorkflowDeps={loadInvoiceCorrection:async()=>null,approveInvoice:async(_url,input,actor,config)=>{assert.equal(input.deliveryRequested,true);assert.equal(actor,owner);assert.equal(config.deliveryEnabled,'true');calls.push('approve');return approved;},loadApprovedInvoice:async()=>approved,issueInvoice:async(_url,ref,_actor,_config,pdf)=>{assert.equal(ref,id);assert.equal(new TextDecoder().decode(pdf.slice(0,5)),'%PDF-');calls.push('issue');return {...approved,status:'issued'};},dispatchInvoiceDelivery:async()=>{calls.push('dispatch');}};
-  const result=await invoiceStaffRoute(req('approve',{intent:'issue_and_send',revision:'1',invoiceNumber:'0101',phone:'03000000000',consentedAt:new Date().toISOString(),evidence:'Synthetic explicit invoice PDF consent'}),allEnabled,owner,deps);
+  const result=await invoiceStaffRoute(req('approve',{intent:'issue_and_send',revision:'1',phone:'03000000000',consentedAt:new Date().toISOString(),evidence:'Synthetic explicit invoice PDF consent'}),allEnabled,owner,deps);
   assert.equal(result.status,303);assert.deepEqual(calls,['approve','issue','dispatch']);
   calls.length=0;
   const failed=await invoiceStaffRoute(req('issue',{}),allEnabled,owner,{...deps,issueInvoice:async()=>{throw new Error('Synthetic database interruption');}});

@@ -20,7 +20,7 @@ try{await admin.query('CREATE DATABASE '+database);}finally{await admin.end();}
 const url=new URL(adminUrl);url.pathname='/'+database;
 const dbUrl=url.toString(),factory=connectionString=>new Client({connectionString});
 const db=factory(dbUrl);await db.connect();
-const actor='owner@example.test',config={enabled:'true',issuanceEnabled:'true',ownerEmail:actor,manualNumberFloor:'0100',bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})};
+const actor='owner@example.test',config={enabled:'true',issuanceEnabled:'true',ownerEmail:actor,bankDetailsJson:JSON.stringify({bank:'HBL',accountTitle:'SYNTHETIC TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'})};
 const deliveryConfig={enabled:'true',accessToken:'synthetic-test-token-'.repeat(3),phoneNumberId:'123456789012',apiVersion:'v24.0',template:'synthetic_invoice_pdf',language:'en_US'};
 let next=101,groups=0;
 const pass=name=>{groups++;console.log('PASS '+name);};

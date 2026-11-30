@@ -11,7 +11,7 @@ import {loadSavedReview,DraftSaveError} from './staff-saved-review.ts';
 import {renderInvoiceApprovalPage} from './staff-invoice-approval.ts';
 
 const response=(error:string,status:number)=>new Response(JSON.stringify({error}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
-export const approvalConfig=(env:WorkerEnv):ApprovalConfig=>({enabled:env.APEX_INVOICE_APPROVAL_ENABLED,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED,deliveryEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED,ownerEmail:env.APEX_INVOICE_OWNER_EMAIL,additionalOwnerEmails:env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS,bankDetailsJson:env.APEX_INVOICE_BANK_JSON,manualNumberFloor:env.APEX_INVOICE_MANUAL_NUMBER_FLOOR});
+export const approvalConfig=(env:WorkerEnv):ApprovalConfig=>({enabled:env.APEX_INVOICE_APPROVAL_ENABLED,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED,deliveryEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED,ownerEmail:env.APEX_INVOICE_OWNER_EMAIL,additionalOwnerEmails:env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS,bankDetailsJson:env.APEX_INVOICE_BANK_JSON});
 const deliveryConfig=(env:WorkerEnv)=>({enabled:env.APEX_INVOICE_WHATSAPP_ENABLED,accessToken:env.WHATSAPP_ACCESS_TOKEN??'',phoneNumberId:env.WHATSAPP_PHONE_NUMBER_ID??'',apiVersion:env.WHATSAPP_GRAPH_VERSION??'',template:env.APEX_INVOICE_WHATSAPP_TEMPLATE??'',language:env.APEX_INVOICE_WHATSAPP_LANGUAGE??'en_US'});
 const services={recordInvoiceCorrection,loadInvoiceCorrection,saveOwnerInvoiceEdit,approveInvoice,issueInvoice,loadApprovedInvoice,loadIssuedInvoicePdf,enqueueInvoiceDelivery,loadInvoiceDelivery,dispatchInvoiceDelivery,retryInvoiceDelivery,reconcileInvoiceDelivery,loadSavedReview,applyInvoiceWebhook};
 export type InvoiceWorkflowDeps=Partial<typeof services>;
@@ -57,7 +57,7 @@ export async function invoiceStaffRoute(request:Request,env:WorkerEnv,email:stri
       if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get('content-type')??''))return response('Expected browser form',415);
       form=new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(await rawBody(request,action==='edit'?65536:4096)));
       if(url.search)return response('Invalid invoice action URL',400);
-      const allowed=action==='correct'?['id','kind','reason','replacementNumber','replacementReference','confirmed']:action==='edit'?['id','revision','rows','editAction','confirmed']:action==='approve'?['id','revision','invoiceNumber','transportVerified','fuelVerified','phone','consentedAt','evidence','confirmed','intent']:action==='reconcile'?['id','messageId','confirmedNotSent','evidence','confirmed']:['id','confirmed'];
+      const allowed=action==='correct'?['id','kind','reason','replacementNumber','replacementReference','confirmed']:action==='edit'?['id','revision','rows','editAction','confirmed']:action==='approve'?['id','revision','transportVerified','fuelVerified','phone','consentedAt','evidence','confirmed','intent']:action==='reconcile'?['id','messageId','confirmedNotSent','evidence','confirmed']:['id','confirmed'];
       if([...form.keys()].some(k=>!allowed.includes(k)||form.getAll(k).length!==1)||form.get('confirmed')!=='true')return response('Confirm the action using the review form',400);
     }else{
       form=url.searchParams;
@@ -98,7 +98,7 @@ export async function invoiceStaffRoute(request:Request,env:WorkerEnv,email:stri
       const intent=form.get('intent')??'approve_only';
       if(!['approve_only','issue_only','issue_and_send'].includes(intent))return response('Invalid approval action',400);
       if(intent==='issue_and_send')validateDeliveryConfig(deliveryConfig(env));
-      const invoice=await approveInvoice(env.DATABASE_URL,{bookingId:id,revision:Number(revision),invoiceNumber:form.get('invoiceNumber')??'',confirmed:true,deliveryRequested:intent==='issue_and_send',issueRequested:intent!=='approve_only',transportVerified:form.get('transportVerified')==='true',fuelVerified:form.get('fuelVerified')==='true',...(phone||consentedAt||evidence?{consent:{phone,consentedAt,evidence,purpose:'invoice_pdf' as const}}:{})},email,config);
+      const invoice=await approveInvoice(env.DATABASE_URL,{bookingId:id,revision:Number(revision),confirmed:true,deliveryRequested:intent==='issue_and_send',issueRequested:intent!=='approve_only',transportVerified:form.get('transportVerified')==='true',fuelVerified:form.get('fuelVerified')==='true',...(phone||consentedAt||evidence?{consent:{phone,consentedAt,evidence,purpose:'invoice_pdf' as const}}:{})},email,config);
       if(intent!=='approve_only'){
         if(invoice.snapshot.deliveryRequested!==(intent==='issue_and_send'))
           throw new InvoiceApprovalError('This invoice already has a different frozen delivery intent');

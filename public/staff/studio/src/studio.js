@@ -114,9 +114,9 @@ export function mountStudio(root, options = {}) {
   }
 
   // rev counts every change to what the post shows; an export is only delivered if rev is unchanged when it finishes
-  let rev = 0, destroyed = false, pendingRates;
+  let rev = 0, destroyed = false, pendingRates, startingExport = false;
   function set(patch, field) {
-    if (st.busy && field !== 'ui') return; // controls are locked while a file renders
+    if ((startingExport || st.busy) && field !== 'ui') return;
     if (field !== 'ui') rev++;
     Object.assign(st, patch);
     (COVER[field] || []).forEach((k) => { st[k] = false; });
@@ -311,7 +311,7 @@ export function mountStudio(root, options = {}) {
   // drag the photo in the preview
   let drag = null;
   post.addEventListener('pointerdown', (e) => {
-    if (st.busy || !st.photo || !(st.kind === 'open' || st.kind === 'gate') || st.showOut) return;
+    if (startingExport || st.busy || !st.photo || !(st.kind === 'open' || st.kind === 'gate') || st.showOut) return;
     drag = { x: e.clientX, y: e.clientY, fx: st.fx, fy: st.fy };
     post.setPointerCapture(e.pointerId);
   });
@@ -329,7 +329,7 @@ export function mountStudio(root, options = {}) {
   stage.addEventListener('dragover', (e) => { if (st.kind === 'open' || st.kind === 'gate') { e.preventDefault(); stage.classList.add('is-drop'); } });
   stage.addEventListener('dragleave', () => stage.classList.remove('is-drop'));
   stage.addEventListener('drop', (e) => {
-    if (st.busy) { e.preventDefault(); stage.classList.remove('is-drop'); return; }
+    if (startingExport || st.busy) { e.preventDefault(); stage.classList.remove('is-drop'); return; }
     stage.classList.remove('is-drop');
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (f && (st.kind === 'open' || st.kind === 'gate')) { e.preventDefault(); takeFile(f); }
@@ -401,9 +401,9 @@ export function mountStudio(root, options = {}) {
     const D = derive();
     pvTitle.textContent = 'EXPORT PREVIEW · 1080 × ' + D.H;
     ribbon.textContent = D.ribbon;
-    ribbon.classList.toggle('is-ready', !D.exportOff && !st.busy);
-    dl.disabled = D.exportOff;
-    dl.textContent = st.busy ? 'Rendering…' : 'Download PNG';
+    ribbon.classList.toggle('is-ready', !D.exportOff && !startingExport);
+    dl.disabled = D.exportOff || startingExport;
+    dl.textContent = startingExport ? 'Checking prices…' : st.busy ? 'Rendering…' : 'Download PNG';
     fname.textContent = D.fileName;
     status.textContent = st.status;
     viewBtn.hidden = !st.outUrl;
@@ -420,21 +420,25 @@ export function mountStudio(root, options = {}) {
     form.inert = on; // no edits while the file renders: what is captured is what the metadata describes
     app.setAttribute('aria-busy', on ? 'true' : 'false');
   }
-  let startingExport = false;
   async function doExport() {
-    if (st.busy || startingExport) return;
-    // The staff host refreshes authoritative rates at the export boundary.
-    // A second press cannot race that read; capture only after it completes.
+    if (startingExport || derive().exportOff) return;
+    // Freeze edits at the click. Rate refresh can still update authoritative rates
+    // before the file and its audit snapshot are rendered together.
     startingExport = true;
+    lock(true);
+    update();
+    let ready = false;
     try {
       if (options.beforeExport) await options.beforeExport();
+      ready = !destroyed && !derive().exportOff;
     } catch {
-      set({status: 'Current prices could not be checked. Reconnect and download again.'}, 'ui');
-      return;
-    } finally { startingExport = false; }
-    if (destroyed) return;
+      if (!destroyed) set({status: 'Current prices could not be checked. Reconnect and download again.'}, 'ui');
+    } finally {
+      startingExport = false;
+      if (!ready && !destroyed) { lock(false); update(); }
+    }
+    if (!ready) return;
     const D = derive();
-    if (D.exportOff) return;
     if (raf) { cancelAnimationFrame(raf); paint(); }
     // snapshot everything the file and its metadata describe before rendering starts
     const at = rev;
@@ -443,7 +447,6 @@ export function mountStudio(root, options = {}) {
       user: options.user || null, at: new Date().toISOString() };
     if (st.outUrl) URL.revokeObjectURL(st.outUrl);
     st.outUrl = ''; st.showOut = false;
-    lock(true);
     set({ busy: true, status: 'Rendering the full-size file…' }, 'ui');
     let url = '';
     try {

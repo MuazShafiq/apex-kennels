@@ -8,6 +8,7 @@ import {handleStaffStudio} from '../src/staff-studio.ts';
 
 let current = {version: 3, std: 2500, cam: 3000, pkgDisc: 10000};
 let unavailable = false;
+let holdRates;
 const audits = [];
 const assetRoot = resolve('public');
 const env = {DATABASE_URL: 'synthetic-no-database', ASSETS: {async fetch(request) {
@@ -22,7 +23,10 @@ const env = {DATABASE_URL: 'synthetic-no-database', ASSETS: {async fetch(request
     return new Response(bytes, {headers: {'Content-Type': type}});
   } catch { return new Response(null, {status: 404}); }
 }}};
-const deps = {rates: async () => unavailable ? null : current, record: async (_url, actor, meta) => {
+const deps = {rates: async () => {
+  if(holdRates)await holdRates;
+  return unavailable ? null : current;
+}, record: async (_url, actor, meta) => {
   assert.equal(actor, 'synthetic@example.test'); audits.push(meta); return true;
 }};
 const server = createServer(async (req, res) => {
@@ -84,8 +88,19 @@ try {
   assert.equal(await page.getByRole('button', {name: 'View file', exact: true}).isVisible(), false);
   // A rate change immediately before pressing Download is read without waiting for the poll.
   current = {version: 5, std: 2900, cam: 3400, pkgDisc: 10000};
+  let releaseRates;
+  holdRates = new Promise(resolve => releaseRates=resolve);
   const boundaryDownload = page.waitForEvent('download');
   await page.getByRole('button', {name: 'Download PNG', exact: true}).click();
+  try {
+    await page.getByRole('button', {name:'Checking prices…',exact:true}).waitFor();
+    assert.equal(await page.locator('.sls-controls').evaluate(el => el.inert),true);
+    assert.equal(await page.getByRole('button', {name:'Checking prices…',exact:true}).isDisabled(),true);
+    assert.equal(await page.locator('.sls-post').evaluate(el => el.textContent.includes('2,700')),true);
+  } finally {
+    holdRates=undefined;
+    releaseRates();
+  }
   await boundaryDownload;
   await waitFor(page, () => document.querySelector('.sls-post').textContent.includes('2,900'));
   await page.getByText('Export recorded.', {exact: true}).waitFor();
@@ -94,6 +109,7 @@ try {
   await page.getByRole('button', {name: 'Download PNG', exact: true}).click();
   await page.getByText('Current prices are unavailable. Studio is paused. Reconnect to continue.', {exact: true}).waitFor();
   assert.equal(await page.getByRole('button', {name: 'Download PNG', exact: true}).isDisabled(), true);
+  assert.equal(await page.locator('.sls-controls').evaluate(el => el.inert),false);
   unavailable = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await waitFor(page, () => !document.querySelector('.sls-dl').disabled);

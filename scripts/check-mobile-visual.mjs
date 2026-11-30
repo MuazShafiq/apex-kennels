@@ -331,6 +331,7 @@ try{
   assert((await openMaps.boundingBox()).height>=44,name+' Google Maps link has an undersized touch target');
   assert(await page.locator('#maps-link').evaluate(input=>getComputedStyle(input).fontSize)==='16px',
     name+' paste field is too small for mobile focus');
+  assert((await page.locator('#maps-link').boundingBox()).height>=44,name+' Maps field has an undersized touch target');
   await page.locator('#google-gate').screenshot({path:'mobile-'+name+'-google-gate.png'});
   await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
   await page.locator('#confirm-gate').click();

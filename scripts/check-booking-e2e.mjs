@@ -485,14 +485,13 @@ try{
   assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Inline pin review must keep field focus');
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'A valid typed pin can be reviewed before Done or blur');
   await pinField.press('Enter');
-  await fallback.page.locator('#gate-picker').waitFor({state:'visible'});
-  await fallback.page.locator('#map-fallback').click();
+  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Enter must not open a second confirmation path');
   await pinField.fill('33.71,73.09');
   await pinField.press('Tab');
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Leaving the field must not trap keyboard focus in the map');
   await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
   await pastePin(pinField,'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
-  await fallback.page.locator('#map-fallback').click();
+  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
   await fallback.page.locator('[data-next="3"]').click();
   assert.equal(saved.length,6,'Exact pasted pin still requires explicit gate confirmation');
   await fallback.page.locator('#confirm-gate').click();
@@ -509,14 +508,30 @@ try{
   await fallback.page.locator('#locate').click();
   assert.match(await fallback.page.locator('#coordinate-status').innerText(),/permission was not granted/i);
   await pastePin(pinField,'33.7, 73.08');
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),true,'Pasted coordinates immediately open pin review');
-  await fallback.page.locator('#map-fallback').click();
+  assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),true,'Paste uses the same immediate inline review as typing');
+  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false);
   await fallback.page.locator('#confirm-gate').click();
   await submitRequest(fallback.page);
   await fallback.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(saved.length,7);
   assert.deepEqual(fallback.errors,[]);
   await fallback.page.close();
+
+  const named=await newPage();
+  await named.page.route('**/api/book/location',route=>route.fulfill({json:{mapStart:{latitude:33.73,longitude:73.037}}}));
+  await named.page.locator('#transport-pickup').check();
+  await pastePin(named.page.locator('#maps-link'),'https://maps.app.goo.gl/mqtzzfiXLo3M4BBt5?g_st=ac');
+  await named.page.locator('#map-status').filter({hasText:'near the shared place'}).waitFor();
+  assert.deepEqual(await named.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.73,lng:73.037});
+  assert.equal(await named.page.locator('#map-confirm').isDisabled(),true);
+  await named.page.locator('#map-canvas canvas').press('+');
+  assert.equal(await named.page.locator('#map-confirm').isDisabled(),true,'Zoom alone must not select a named place');
+  await named.page.evaluate(()=>window.__syntheticMaps.at(-1).emit('click',{lngLat:{lng:73.038,lat:33.731}}));
+  await named.page.locator('#map-confirm').click();
+  assert.equal(await named.page.locator('#gate-confirmed').isVisible(),true);
+  assert.match(await named.page.locator('#gate-coordinates').innerText(),/33\.73100, 73\.03800/);
+  assert.deepEqual(named.errors,[]);
+  await named.page.close();
 
   // Delayed device/provider results cannot reopen a hidden service's map or
   // restore its gate after the customer changes the transport choice.
@@ -574,6 +589,7 @@ try{
   await failed.page.locator('#confirm-gate').click();
   assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
   await pastePin(failedPin,'33.71, 73.09');
+  await failed.page.locator('#choose-map').click();
   await failed.page.locator('#map-status').filter({hasText:'still review your coordinates'}).waitFor();
   await failed.page.getByRole('button',{name:'Review this pin without the map'}).click();
   const inlineConfirm=failed.page.locator('#confirm-gate');
@@ -679,10 +695,12 @@ try{
   assert.equal(await googleGuide.locator('li:visible').count(),4);
   assert.match(await googleGuide.locator('ol').innerText(),/vehicle gate[\s\S]*Share, then Copy link[\s\S]*Come back here and paste/);
   assert.equal(await outagePage.locator('#dropoff-open-google-maps').getAttribute('target'),'_blank');
-  await pastePin(outagePage.getByRole('textbox',{name:'Or paste a Google Maps pin'}).last(),'https://www.google.com/maps/place/Named+landmark');
+  await pastePin(outagePage.locator('#dropoff-maps-link'),'https://www.google.com/maps/place/Named+landmark');
   await outagePage.locator('#dropoff-coordinate-status').filter({hasText:'exact gate pin'}).waitFor();
   assert.equal(await outagePage.locator('#gate-picker').isVisible(),false);
-  await pastePin(outagePage.getByRole('textbox',{name:'Or paste a Google Maps pin'}).last(),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
+  await pastePin(outagePage.locator('#dropoff-maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
+  await outagePage.locator('#dropoff-confirm-gate').waitFor({state:'visible'});
+  await outagePage.locator('#dropoff-choose-map').click();
   await outagePage.locator('#gate-picker-title').filter({hasText:'drop-off'}).waitFor();
   assert.equal(await outagePage.locator('#map-loading').isVisible(),true);
   assert.equal(await outagePage.locator('#map-confirm').isDisabled(),true);

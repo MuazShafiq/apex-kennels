@@ -64,7 +64,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const coordinates=document.getElementById(prefix+'gate-coordinates');
     const sourceText=document.getElementById(prefix+'gate-source');
     const confirmed=document.getElementById(prefix+'gate-confirmed');
-    let point=null,candidate=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
+    let point=null,candidate=null,mapStart=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
     function renderCandidate(){
       card.hidden=!candidate;
       confirmed.hidden=!point;
@@ -74,7 +74,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       updateSummary();
     }
     function clear(text){
-      point=null;candidate=null;review.hidden=true;link.hidden=true;link.removeAttribute('href');
+      point=null;candidate=null;mapStart=null;review.hidden=true;link.hidden=true;link.removeAttribute('href');
       const guidance=text||'No '+name+' gate selected';
       if(status.textContent!==guidance)status.textContent=guidance;
       renderCandidate();
@@ -83,7 +83,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       if(!inServiceArea(latitude,longitude)){
         clear('Pickup and drop-off are available only in Islamabad and Rawalpindi.');return false;
       }
-      point=null;
+      point=null;mapStart=null;
       candidate={latitude:Math.round(latitude*1e7)/1e7,longitude:Math.round(longitude*1e7)/1e7};
       fallbackCandidate=source!=='Map pin';
       review.hidden=!fallbackCandidate;
@@ -104,7 +104,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     }
     const control={
       name,choose,slot:document.getElementById(prefix+'map-slot'),
-      point:()=>point,candidate:()=>candidate,setCandidate,confirm:confirmCandidate,
+      point:()=>point,candidate:()=>candidate,mapStart:()=>mapStart,setCandidate,confirm:confirmCandidate,
       canReviewInline:()=>!!candidate&&!point&&fallbackCandidate,
       showFallbackReview:visible=>{review.hidden=!visible||!candidate||!!point||!fallbackCandidate;},
       openGoogle:()=>{google.open=true;input.focus();},
@@ -116,18 +116,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     confirm.addEventListener('click',confirmCandidate);
     const openMap=()=>{version++;gateMap.open(control);};
     choose.addEventListener('click',openMap);
-    document.getElementById(prefix+'adjust-gate').addEventListener('click',openMap);
     document.getElementById(prefix+'change-gate').addEventListener('click',()=>{
       gateMap.closeFor(control);control.reset();input.focus();
     });
     async function resolve(value,requestVersion,intent){
-      // Explicit coordinates also work offline, without WebGL, a map or a resolver.
-      const pair=explicitCoordinates(value);
-      if(pair){
-        if(requestVersion===version&&setCandidate(pair.latitude,pair.longitude,'Exact pin')&&intent!==null)
-          gateMap.open(control,intent);
-        return;
-      }
       try{
         const response=await fetch('/api/book/location',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:value})});
         const data=await response.json();if(requestVersion!==version)return;
@@ -135,16 +127,20 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
           const code=data?.code;
           clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK);return;
         }
-        if(setCandidate(data.latitude,data.longitude,'Google Maps pin')&&intent!==null)gateMap.open(control,intent);
+        if(data.mapStart){
+          clear('Place found. Choose the exact vehicle entrance on the map.');
+          mapStart=data.mapStart;
+          gateMap.open(control,intent);
+        }else setCandidate(data.latitude,data.longitude,'Google Maps pin');
       }catch{
         if(requestVersion===version)clear('Could not read that link. Check your connection or paste the exact latitude, longitude.');
       }
     }
-    function readInput(openPicker){
-      if(!openPicker&&!uncommitted)return;
+    function readInput(){
+      if(!uncommitted)return;
       uncommitted=false;
       const requestVersion=++version,value=input.value.trim();
-      const intent=openPicker?gateMap.userIntent():null;
+      const intent=gateMap.userIntent();
       clear(value?'Reading gate pin…':undefined);
       if(value)void resolve(value,requestVersion,intent);
     }
@@ -157,7 +153,6 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       pastePending=false;
       version++;gateMap.closeFor(control);gateMap.userIntent();
       uncommitted=true;
-      if(pasted){readInput(true);return;}
       // Numeric input can preview a local candidate without opening a map or
       // stealing focus. Every subsequent edit still invalidates confirmation.
       const value=input.value.trim();
@@ -166,20 +161,21 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         uncommitted=false;
         setCandidate(pair.latitude,pair.longitude,'Exact pin');return;
       }
+      if(pasted){readInput();return;}
       clear(value?'Enter latitude, longitude. For a typed link, press Done or leave this field to check it.':undefined);
     });
     input.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.isComposing)return;
       event.preventDefault();
-      readInput(true);
+      readInput();
     });
-    input.addEventListener('change',()=>readInput(false));
+    input.addEventListener('change',readInput);
     locate.addEventListener('click',()=>{
       version++;uncommitted=false;gateMap.closeFor(control);input.value='';
       if(!navigator.geolocation){clear('Device location is unavailable. Choose on the map or paste a Google Maps gate link.');return;}
-      const requestVersion=version,intent=gateMap.userIntent();clear('Finding your location…');
+      const requestVersion=version;gateMap.userIntent();clear('Finding your location…');
       navigator.geolocation.getCurrentPosition(result=>{
-        if(requestVersion===version&&setCandidate(result.coords.latitude,result.coords.longitude,'Current location'))gateMap.open(control,intent);
+        if(requestVersion===version)setCandidate(result.coords.latitude,result.coords.longitude,'Current location');
       },()=>{
         if(requestVersion===version)clear('Location permission was not granted or your location is unavailable. Choose on the map or paste a Google Maps gate link.');
       },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
@@ -197,7 +193,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const fallback=document.getElementById('map-fallback');
     const closeButton=document.getElementById('map-close');
     const mapStyle='https://tiles.openfreemap.org/styles/liberty';
-    let active=null,map=null,library=null,ready=false,failed=false,contextLost=false,positioning=false,loadTimer=null,openVersion=0,intentVersion=0,lastView=null,movementActive=false;
+    let active=null,map=null,library=null,ready=false,failed=false,contextLost=false,positioning=false,loadTimer=null,openVersion=0,intentVersion=0,lastView=null,movementActive=false,selectedEntrance=false;
     function loadLibrary(){
       if(window.maplibregl)return Promise.resolve();
       if(library)return library;
@@ -224,6 +220,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the vehicle gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
         return;
       }
+      if(ready&&active?.mapStart()){
+        status.textContent='This map is near the shared place. Move the map or tap the exact vehicle entrance.';return;
+      }
       status.textContent=!ready?'Loading the map. Link, coordinate and GPS selection also work without it.':!closeEnough?'Zoom in to the vehicle entrance, then place the pin at your gate.':active?.candidate()?'Check the pin is at the vehicle entrance, then confirm.':'Move the map or tap your vehicle gate, then confirm.';
     }
     function fail(){
@@ -232,14 +231,14 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     }
     function position(){
       if(!map||!active)return;
-      positioning=true;movementActive=false;map.stop();
-      const p=active.candidate()||active.point();
+      positioning=true;movementActive=false;selectedEntrance=false;map.stop();
+      const p=active.candidate()||active.point()||active.mapStart();
       map.resize();map.jumpTo({center:p?[p.longitude,p.latitude]:[73.06,33.65],zoom:p?17:11.5});
       lastView={...map.getCenter(),zoom:map.getZoom()};
       positioning=false;map.triggerRepaint();update();
     }
     function close(restoreFocus=true,userAction=true){
-      openVersion++;movementActive=false;if(userAction)intentVersion++;
+      openVersion++;movementActive=false;selectedEntrance=false;if(userAction)intentVersion++;
       if(panel.open)panel.close();
       document.body.classList.remove('gate-map-open');
       if(active){
@@ -276,11 +275,15 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
           map.on('webglcontextlost',()=>{contextLost=true;update();});
           map.on('webglcontextrestored',()=>{contextLost=false;update();});
           loadTimer=setTimeout(fail,12000);
+          map.on('dragstart',event=>{
+            if(!positioning&&panel.open&&event.originalEvent)selectedEntrance=true;
+          });
           map.on('movestart',event=>{
             // MapLibre also emits movement events on resize. Resizing the sheet
             // does not change the selected gate or restart its loading state.
             if(positioning||!panel.open||!active||(!event.originalEvent&&!event.gateSelection))return;
-            movementActive=true;active.invalidate();update();
+            selectedEntrance||=!!event.gateSelection||Boolean(event.originalEvent?.key?.startsWith('Arrow'));
+            movementActive=true;if(!active.mapStart())active.invalidate();update();
           });
           map.on('moveend',()=>{
             if(positioning||!panel.open||!active)return;
@@ -288,7 +291,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
             const changed=!lastView||Math.abs(center.lat-lastView.lat)>1e-8||Math.abs(center.lng-lastView.lng)>1e-8||Math.abs(zoom-lastView.zoom)>1e-7;
             lastView={...center,zoom};
             if(!changed&&!movementActive)return;
-            movementActive=false;active.invalidate();active.setCandidate(center.lat,center.lng,'Map pin');update();
+            movementActive=false;
+            const eligible=!active.mapStart()||selectedEntrance;
+            selectedEntrance=false;
+            if(eligible){active.invalidate();active.setCandidate(center.lat,center.lng,'Map pin');}
+            update();
           });
           // Tapping and keyboard controls provide alternatives to dragging.
           map.on('click',event=>map.jumpTo({center:[event.lngLat.lng,event.lngLat.lat]},{gateSelection:true}));

@@ -132,7 +132,7 @@ export function staffDetailNavigation(rows:StaffBooking[],id:string,filter:Staff
   const at=lane.findIndex(row=>row.id===id);
   const link=(row:StaffBooking|undefined)=>row?{href:staffDetailHref(row.id,filter),name:row.petNames}:undefined;
   return {
-    back:'/staff?'+new URLSearchParams({stay:id,status:filter.status,q:filter.query})+'#selected-stay',
+    back:'/staff?'+new URLSearchParams({stay:id,status:filter.status,q:filter.query,focus:'stay'})+'#selected-stay',
     position:current?laneLabels[laneIndex(current.status)]+' · '+(at+1)+' of '+lane.length:undefined,
     previous:link(lane[at-1]),next:link(lane[at+1]),
     actionQuery:new URLSearchParams({id,from:'run',status:filter.status,q:filter.query}).toString()

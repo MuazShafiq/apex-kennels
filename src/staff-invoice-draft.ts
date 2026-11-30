@@ -8,6 +8,9 @@ import {countBilledDays} from './pricing.ts';
 import {renderInvoiceHtml} from './invoice.ts';
 import type {RouteEstimate} from './transport-route.ts';
 import type {VerifiedPetrolRate} from './islamabad-petrol-rate.ts';
+import type {StaffBookingDetail} from './staff-booking-detail.ts';
+import type {StaffFilter} from './staff-bookings.ts';
+import type {Quote} from './pricing.ts';
 
 export type StaffInvoiceSource={
   bookingId:string;
@@ -39,6 +42,18 @@ export type StaffDraftReview={
   canSend:false;
   canApprove:false;
 };
+
+/** Use the booking detail's existing read for the initial estimate pane. */
+export function staffInvoiceSourceFromDetail(booking:StaffBookingDetail):StaffInvoiceSource{
+  const pets=[...booking.pets].sort((a,b)=>a.name.localeCompare(b.name));
+  return {
+    bookingId:booking.id,customerName:booking.customerName,petNames:pets.map(pet=>pet.name).join(', '),
+    petCount:pets.length,
+    cameraPetCount:pets.filter(pet=>pet.care_details?.cameraCageRequested??booking.cameraCageRequested).length,
+    startDate:booking.startDate,endDate:booking.endDate,status:booking.status,
+    cameraCageRequested:booking.cameraCageRequested,transportRequested:booking.pickupDropoffRequested,synthetic:booking.isSynthetic,
+  };
+}
 
 export function parseStaffDraftRequest(url:URL):{bookingId:string;packageChoice:StaffPackageSelection}{
   const bookingId=url.searchParams.get('id')??'';
@@ -196,6 +211,132 @@ function esc(v:string):string{
   }[c]??c));
 }
 const pkr=(n:number)=>'PKR '+n.toLocaleString('en-PK');
+const saveAvailable=(source:StaffInvoiceSource)=>source.transportRequested===false
+  &&['requested','reviewing','approved'].includes(source.status);
+function renderSaveEstimate(review:StaffDraftReview,revision:number,currentVersion?:number,returnToPane?:{lane?:StaffFilter}):string{
+  const source=review.booking;
+  const lane=returnToPane?.lane;
+  const query=returnToPane?'?'+new URLSearchParams({return:'estimate',...(lane?{from:'run',status:lane.status,q:lane.query}:{})}):'';
+  return '<form method="post" action="/staff/draft/save'+esc(query)+'">'
+    +'<input type="hidden" name="id" value="'+esc(source.bookingId)+'">'
+    +'<input type="hidden" name="package" value="'+esc(review.packageChoice)+'">'
+    +'<input type="hidden" name="revision" value="'+revision+'">'
+    +(currentVersion===undefined?'':'<input type="hidden" name="rateCard" value="'+currentVersion+'">')
+    +'<button type="submit">'+(source.synthetic?(revision?'Update synthetic test draft':'Save synthetic test draft')
+      :(revision?'Update saved draft':'Save internal draft'))+'</button></form>';
+}
+function quoteRows(quote?:Quote):string{
+  return quote?.lines.map(line=>'<tr><th scope="row">'+esc(line.label)+'</th>'
+    +'<td class="number">'+line.quantity+'</td><td class="number">'+(line.unitPricePkr===0?'Free':pkr(line.unitPricePkr))
+    +'</td><td class="number">'+pkr(line.totalPkr)+'</td></tr>').join('')??'';
+}
+
+export type EstimateInvoiceReadiness={
+  access:'disabled'|'owner-only'|'owner';
+  status?:'approved'|'issued';
+  paymentReady?:boolean;
+  transportFresh?:boolean;
+};
+
+export const staffEstimateStyles=`
+.estimate-pane{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+.estimate-pane .panel{margin:0;min-width:0}
+.estimate-pane h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.estimate-pane fieldset{min-width:0;border:0;padding:0;margin:0}
+.estimate-pane legend{margin-bottom:8px;font-weight:800}
+.estimate-rate{display:flex;align-items:center;gap:10px;padding:8px 10px;min-height:44px;border:1px solid #d4e1eb;border-radius:9px;margin-bottom:6px}
+.estimate-rate input{accent-color:#120709;flex:none}
+.estimate-rate:has(input:checked){border-color:#82797d;background:#eef6fb}
+.estimate-rate span{display:block}
+.estimate-pane button,.estimate-pane .action{font:inherit;font-weight:750;min-height:44px;padding:8px 12px;cursor:pointer}
+.estimate-pane .action{display:inline-flex;align-items:center}
+.estimate-pane .estimate-cta{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.estimate-pane .estimate-lines{overflow:auto;margin-top:14px;border-top:2px solid #120709}
+.estimate-pane .estimate-lines:focus-visible{outline:2px solid #120709;outline-offset:2px}
+.estimate-pane table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+.estimate-pane :is(td,th){padding:8px 6px;text-align:left;border-bottom:1px solid #d4e1eb}
+.estimate-pane .number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.estimate-pane tfoot tr:last-child{font-weight:850}
+.estimate-pane .estimate-review{background:#edf6fb}
+.estimate-pane .estimate-invoice{padding:13px;margin-top:14px;background:#fff;border:1px solid #d4e1eb;border-radius:10px}
+.estimate-pane .estimate-invoice ul{padding-left:20px;margin:10px 0}
+.estimate-pane .estimate-invoice li{padding-block:3px}
+@media(max-width:850px){.estimate-pane{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.estimate-pane table{font-size:12px}.estimate-pane :is(td,th){padding:6px 3px}}
+`;
+
+export function renderStaffEstimatePane(review:StaffDraftReview,options:{
+  saved:SavedReview|null|undefined; currentVersion?:number; useSaved:boolean;
+  lane?:StaffFilter; invoice:EstimateInvoiceReadiness;
+}):string{
+  const {booking:source}=review;
+  const {saved,currentVersion,invoice}=options;
+  const quote=options.useSaved?saved?.snapshot.quote:review.draft?.quote;
+  const bookingId=encodeURIComponent(source.bookingId);
+  const savedVersion=saved?.snapshot.pricingSnapshot?.rateCardVersion;
+  const days=countBilledDays(source.startDate,source.endDate,'inclusive_days');
+  const boardingRates=quote?.lines.filter(line=>line.label==='Standard boarding'||line.label==='Camera cage boarding')
+    .map(line=>pkr(line.unitPricePkr)+' · '+line.label).join(' / ');
+  const transportUnpriced=source.transportRequested===true&&!quote?.lines.some(line=>line.label==='Pet transport');
+  const rateForm='<form method="get" action="/staff/booking#estimate">'
+    +'<input type="hidden" name="id" value="'+bookingId+'"><input type="hidden" name="tab" value="estimate">'
+    +(options.lane?'<input type="hidden" name="from" value="run"><input type="hidden" name="status" value="'+esc(options.lane.status)
+      +'"><input type="hidden" name="q" value="'+esc(options.lane.query)+'">':'')
+    +'<fieldset><legend>Boarding rate</legend>'
+    +'<label class="estimate-rate"><input type="radio" name="package" value="daily"'+(review.packageChoice==='daily'?' checked':'')
+    +'><span><strong>Daily boarding</strong><span>'+(boardingRates?boardingRates+' per dog per billed day':'Per dog per billed day')
+    +'</span></span></label>'
+    +'<label class="estimate-rate"><input type="radio" name="package" value="monthly" aria-describedby="estimate-package-rule"'
+    +(review.packageChoice==='monthly'?' checked':'')+(days!==30?' disabled':'')
+    +'><span><strong>30-day package</strong><span id="estimate-package-rule">Exactly 30 inclusive billed days'
+    +(days!==30?' · this stay has '+days:'')+'</span></span></label></fieldset>'
+    +'<button type="submit">'+(options.useSaved?'Price with current rates':'Update estimate')+'</button></form>';
+  const totals=quote?'<div class="estimate-lines" tabindex="0" role="region" aria-label="Estimate amounts">'
+    +'<table><thead><tr><th scope="col">Service</th><th scope="col" class="number">Qty</th>'
+    +'<th scope="col" class="number">Rate</th><th scope="col" class="number">Amount</th></tr></thead>'
+    +'<tbody>'+quoteRows(quote)+(transportUnpriced?'<tr><th scope="row">Transport</th><td colspan="3" class="number">Not priced</td></tr>':'')+'</tbody>'
+    +'<tfoot><tr><th colspan="3" scope="row">Subtotal</th><td class="number">'+pkr(quote.subtotalPkr)+'</td></tr>'
+    +quote.discounts.map(discount=>'<tr><th colspan="3" scope="row">'+esc(discount.label)
+      +'</th><td class="number">− '+pkr(discount.amountPkr)+'</td></tr>').join('')
+    +'<tr><th colspan="3" scope="row">'+(transportUnpriced?'Review total · boarding only':'Review total')
+    +'</th><td class="number">'+pkr(quote.totalPkr)+'</td></tr></tfoot></table></div>'
+    :'<p>Estimate unavailable. Review the booking details below.</p>';
+  const actions=source.transportRequested===true
+    ?'<a class="action" data-detail-jump href="#transport">'+(saved?'Review transport to update pricing':'Review transport before saving')+'</a>'
+    :review.draft&&saveAvailable(source)&&!options.useSaved&&saved!==undefined
+      ?renderSaveEstimate(review,saved?.revision??0,currentVersion,{lane:options.lane}):'';
+  const reviewCopy=saved?'<p><strong>Saved revision '+saved.revision+'</strong> · '+pkr(saved.snapshot.quote.totalPkr)+'</p>'
+    +'<p>Saved '+(savedVersion===undefined?'before versioned rate cards':'on rate card '+savedVersion)
+    +(currentVersion!==undefined?'. Updating uses rate card '+currentVersion:'')+'.</p>'
+    +'<div class="estimate-cta"><a class="action" href="/staff/draft/saved.pdf?id='+bookingId+'">Open review copy</a>'
+    +'<a href="/staff/draft/saved.pdf?id='+bookingId+'&amp;download=1">Download PDF</a></div>'
+    :'<p><strong>'+(saved===null?'No review copy yet':'Review copy unavailable')+'</strong></p>'
+      +(saved===null?'<p>Save the estimate to create a review copy.</p>':'');
+  const preview=review.draft&&source.transportRequested===false&&!options.useSaved
+    ?'<div class="estimate-cta"><a href="/staff/draft?id='+bookingId+'&amp;package='+review.packageChoice
+      +'&amp;format=print">Preview review PDF</a></div>':'';
+  const issueNotes=options.useSaved&&!transportUnpriced
+    ?review.issues.filter(issue=>!issue.startsWith('Transport amount excluded.')):review.issues;
+  return '<div class="estimate-pane" id="estimate"><section class="panel" aria-labelledby="estimate-heading">'
+    +'<h2 id="estimate-heading">Estimate <span class="chip">'+(source.synthetic?'TEST RECORD':saved?'Saved revision '+saved.revision:
+      saved===null?'Not saved':'Saved status unavailable')+'</span></h2>'
+    +'<p>Staff estimate · not payable</p>'+rateForm+totals+(actions?'<div class="estimate-cta">'+actions+'</div>':'')
+    +(issueNotes.length?'<ul>'+issueNotes.map(issue=>'<li>'+esc(issue)+'</li>').join('')+'</ul>':'')
+    +'</section><section class="panel estimate-review" aria-labelledby="estimate-copy-heading"><h2 id="estimate-copy-heading">Review copy</h2>'
+    +reviewCopy+preview+'<section class="estimate-invoice" aria-labelledby="estimate-invoice-heading">'
+    +'<h2 id="estimate-invoice-heading">Invoice <span class="chip">'
+    +(invoice.status==='issued'?'Issued':invoice.status==='approved'?'Approved':invoice.access==='disabled'?'Approval off':'Owner review')+'</span></h2>'
+    +'<ul><li>Stay '+(source.status==='approved'?'approved':'needs approval')+'</li><li>'
+    +(saved?'Estimate saved':saved===null?'Save the estimate':'Saved estimate status unavailable')+'</li>'
+    +(source.transportRequested===true&&invoice.transportFresh!==undefined
+      ?'<li>'+(invoice.transportFresh?'Saved route and fuel evidence is within its review window':'Review current route and fuel evidence')+'</li>':'')
+    +(invoice.paymentReady===undefined?'':'<li>'+(invoice.paymentReady?'Payment setup present':'Payment setup needed')+'</li>')+'</ul>'
+    +(invoice.access==='disabled'?'<p>Invoice approval is disabled.</p>'
+      :invoice.access==='owner-only'?'<p>Invoice approval requires an owner.</p>'
+      :saved&&!source.synthetic?'<a class="action" href="/staff/invoices/review?id='+bookingId+'">Open owner invoice review</a>':'')
+    +'</section></section></div>';
+}
+
 export function renderStaffDraftReview(review:StaffDraftReview,site:'staff'|'demo'='staff',options:{enableSaving?:boolean;savedRevision?:number;saved?:SavedReview|null;currentVersion?:number}={}):string{
   const source=review.booking;
   const savedRevision=options.saved?.revision??options.savedRevision??0;
@@ -257,15 +398,8 @@ export function renderStaffDraftReview(review:StaffDraftReview,site:'staff'|'dem
           ?'<p><a href="/staff/draft?id='+encodeURIComponent(source.bookingId)
             +'&amp;package='+encodeURIComponent(review.packageChoice)
             +'&amp;format=print">Preview invoice (PDF)</a></p>':'')
-        +(site==='staff'&&options.enableSaving&&!source.transportRequested
-          &&['requested','reviewing','approved'].includes(source.status)
-          ?'<form method="post" action="/staff/draft/save">'
-            +'<input type="hidden" name="id" value="'+esc(source.bookingId)+'">'
-            +'<input type="hidden" name="package" value="'+esc(review.packageChoice)+'">'
-            +'<input type="hidden" name="revision" value="'+String(savedRevision)+'">'
-            +(options.currentVersion===undefined?'':'<input type="hidden" name="rateCard" value="'+options.currentVersion+'">')
-            +'<button type="submit">'+(source.synthetic?(savedRevision?'Update synthetic test draft':'Save synthetic test draft')
-              :(savedRevision?'Update saved draft':'Save internal draft'))+'</button></form>'
+        +(site==='staff'&&options.enableSaving&&saveAvailable(source)
+          ?renderSaveEstimate(review,savedRevision,options.currentVersion)
             +(savedRevision?'<p><a href="/staff/invoices/review?id='+encodeURIComponent(source.bookingId)+'">Owner approval</a></p><p><a href="/staff/draft/saved?id='
               +encodeURIComponent(source.bookingId)+'">View saved Canva invoice</a> · <a href="/staff/draft/saved.pdf?id='+encodeURIComponent(source.bookingId)+'&amp;download=1">Download Canva PDF</a></p>':'')
           :'')

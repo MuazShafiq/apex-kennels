@@ -509,3 +509,10 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - The delegated WhatsApp lane reached the signed-in Meta App Dashboard and Business Suite WhatsApp Accounts in the existing browser session. The two displayed developer apps and selected business context did not identify Apex. The business picker was obscured by a Meta prompt. Confirm the intended portfolio, app and WABA or approve creation in the correct portfolio. No asset, credential, billing, webhook, gate or recipient change was made.
 - Updated the direct Cloud API rollout guide with prepared Utility template copy, account and permission checks, pricing boundary and a staging acceptance path that preserves synthetic suppression and the existing Form. The 34 targeted WhatsApp, signed callback, consent and invoice delivery tests passed on main 0c3b0ec using synthetic fixtures. The root operator owns subsequent authorized provider or production changes.
+
+### 2026-11-30 | cdx-18 | Dedicated Meta portfolio and pending app readback
+
+- Meta confirmed creation of the dedicated Apex Kennels portfolio. It is unverified. The founder was entered as technical contact only. Fatima's business ownership and Tessaline's technical assignment still need verified provider identities and assignment readback.
+- Submitted Apex Kennels Operations once under the dedicated portfolio with the WhatsApp use case. Chrome now requires a new remote-debugging approval. Look up the existing submission in the confirmed portfolio before retrying. No old WhatsApp account attachment, sender registration, spend or outgoing message.
+- Prepared a synthetic non-payable invoice document sample and verified the runtime's one positional invoice reference and document header. The existing isolated staging Worker config builds the shared callback code in dry-run. Actual webhook and test sender await provider asset readback.
+- Closing idle Chrome sockets restored HTTPS access to the staff sign-in page in a fresh browser context. Authenticated Stage 2 verification still depends on reconnecting the existing staff session. No production release gate changed.

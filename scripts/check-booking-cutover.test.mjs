@@ -30,13 +30,18 @@ function fixture(overrides={}){
     if(onPages&&path.startsWith('/staff'))return new Response(null,{status:overrides.pagesStaffStatus??302,
       headers:{location:overrides.pagesLocation??'https://old-breeze-2e2d.cloudflareaccess.com/cdn-cgi/access/login/apexkennels.pages.dev?fixture'}});
     if(onPages)return new Response(null,{status:overrides.pagesPrivateStatus??404});
+    if(path==='/api/ingest'){
+      assert.equal(options.method,'POST');
+      assert.equal(options.body,'{}');
+      return new Response(null,{status:overrides.legacyStatus??404});
+    }
     assert(path.startsWith('/staff'));
     return new Response(null,{status:overrides.staffStatus??302,headers:{location:overrides.location??'https://team.cloudflareaccess.com/cdn-cgi/access/login'}});
   }};
 }
 test('live monitor sends only empty invalid envelopes and no credentials',async()=>{
   const f=fixture();await checkBookingCutover(base,f.fetcher);
-  assert.equal(f.calls.length,9);
+  assert.equal(f.calls.length,10);
   assert(f.calls.every(x=>!x.options.headers?.Authorization));
   assert(f.calls.filter(x=>x.options.method==='POST').every(x=>x.options.body==='{}'));
 });
@@ -49,6 +54,12 @@ test('closed/malformed config stops before POST',async()=>{
 test('unexpected writes, data exposure or unsafe auth redirects fail',async()=>{
   for(const overrides of [{postStatus:201},{postStatus:503},{staffStatus:200},{location:'https://evil.example/'},{location:'http://team.cloudflareaccess.com/'}]){
     const f=fixture(overrides);await assert.rejects(checkBookingCutover(base,f.fetcher));
+  }
+});
+test('live booking monitoring rejects an active or misconfigured legacy write route',async()=>{
+  for(const status of [401,503,201]){
+    const f=fixture({legacyStatus:status});
+    await assert.rejects(checkBookingCutover(base,f.fetcher),/Retired legacy intake did not return 404/);
   }
 });
 test('live monitoring requires the Worker email feed to be configured and protected',async()=>{

@@ -44,7 +44,7 @@ if (pdf.byteLength < 5000 || pdf.byteLength > 5_000_000 ||
 }
 
 const intake = await request('/api/ingest');
-if (intake.status !== 405) throw new Error('GET /api/ingest should return 405');
+if (intake.status !== 404) throw new Error('GET /api/ingest should return 404');
 
 const staff = await request('/staff');
 if (![403,503].includes(staff.status)) {

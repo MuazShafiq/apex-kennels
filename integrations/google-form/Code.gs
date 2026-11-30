@@ -178,6 +178,7 @@ function apexSubmit(formResponse, config) {
     // Intentionally omit request/response bodies, private tokens and personal data.
     throw new Error('Apex intake failed with HTTP '+status+'; retry via reconciliation after review');
   }
+  return status;
 }
 
 function onApexFormSubmit(event) {
@@ -300,21 +301,27 @@ function reconcileApexRecentResponses() {
     throw new Error('Recovery window must start no earlier than the live activation cutoff');
   }
 
-  var cursor={timestampMs:since-1,responseId:''};
-  var stored=props.getProperty('APEX_RECONCILE_CURSOR');
-  if (stored) {
-    try {cursor=JSON.parse(stored);}
-    catch (_) {throw new Error('Invalid recovery cursor; manual review required');}
-    if (!cursor || !Number.isSafeInteger(cursor.timestampMs) ||
-        cursor.timestampMs<since-1 || typeof cursor.responseId!=='string' ||
-        cursor.responseId.length>256) {
-      throw new Error('Invalid recovery cursor; manual review required');
-    }
-  }
+  var result=apexReconcileResponseBatch_(props,config,since,'APEX_RECONCILE_CURSOR');
+  Logger.log('APEX RECOVERY: delivered '+result.processed+
+    ' response(s); morePending='+result.morePending+'. No customer data logged.');
+  return result;
+}
 
+function apexReconcileResponseBatch_(props,config,since,cursorKey) {
   var lock=LockService.getScriptLock();
   if (!lock.tryLock(1000)) throw new Error('Apex reconciliation is already running');
   try {
+    var cursor={timestampMs:since-1,responseId:''};
+    var stored=props.getProperty(cursorKey);
+    if (stored) {
+      try {cursor=JSON.parse(stored);}
+      catch (_) {throw new Error('Invalid recovery cursor; manual review required');}
+      if (!cursor || !Number.isSafeInteger(cursor.timestampMs) ||
+          cursor.timestampMs<since-1 || typeof cursor.responseId!=='string' ||
+          cursor.responseId.length>256) {
+        throw new Error('Invalid recovery cursor; manual review required');
+      }
+    }
     var form=FormApp.getActiveForm();
     if (!form) throw new Error('Run from the original Form-bound Apps Script');
     // One millisecond of overlap ensures equal-timestamp responses are not lost.
@@ -337,18 +344,16 @@ function reconcileApexRecentResponses() {
         (a.responseId<b.responseId?-1:a.responseId>b.responseId?1:0);
     });
 
-    var processed=0;
+    var processed=0,created=0;
     pending.slice(0,50).forEach(function(row){
-      apexSubmit(row.response,config);
+      if(apexSubmit(row.response,config)===201)created++;
       // Write AFTER the successful POST; an interruption may replay one
       // response, which the Worker safely deduplicates by response ID.
       cursor={timestampMs:row.timestampMs,responseId:row.responseId};
-      props.setProperty('APEX_RECONCILE_CURSOR',JSON.stringify(cursor));
+      props.setProperty(cursorKey,JSON.stringify(cursor));
       processed++;
     });
-    Logger.log('APEX RECOVERY: delivered '+processed+
-      ' response(s); morePending='+(pending.length>50)+'. No customer data logged.');
-    return {processed:processed,morePending:pending.length>50};
+    return {processed:processed,created:created,morePending:pending.length>50};
   } finally {
     lock.releaseLock();
   }
@@ -744,6 +749,7 @@ function apexPauseShadowIntake() {
 
 var APEX_NATIVE_BOOKING_URL='https://apexkennels.pages.dev/book';
 var APEX_CLOSED_FORM_MESSAGE='Apex Kennels now accepts booking requests at '+APEX_NATIVE_BOOKING_URL;
+var APEX_LEGACY_FINAL_CURSOR='APEX_LEGACY_FINAL_CURSOR';
 
 function apexRequireNativeBookingLive_() {
   var response=UrlFetchApp.fetch('https://apexkennels.pages.dev/api/book/config',{
@@ -767,6 +773,7 @@ function apexCloseLegacyFormForCutover() {
   apexRequireNativeBookingLive_();
   if(!apexConfig())throw new Error('Legacy intake must remain active for final reconciliation');
   var form=apexLegacyForm_();
+  if(form.isAcceptingResponses())apexProperties().deleteProperty(APEX_LEGACY_FINAL_CURSOR);
   form.setCustomClosedFormMessage(APEX_CLOSED_FORM_MESSAGE);
   form.setAcceptingResponses(false);
   apexRequireClosedLegacyForm_();
@@ -781,11 +788,25 @@ function apexRequireClosedLegacyForm_() {
   return form;
 }
 
-/** Repeat until a run reports zero deliveries and no pending responses. */
+/** Repeat until a run reports zero checked responses and no pending entries. */
 function apexReconcileClosedLegacyForm() {
   apexRequireNativeBookingLive_();
   apexRequireClosedLegacyForm_();
-  return reconcileApexRecentResponses();
+  return apexVerifyLegacyResponseLedger_();
+}
+
+function apexVerifyLegacyResponseLedger_() {
+  var config=apexConfig();
+  if(!config)throw new Error('Legacy intake must remain active for final reconciliation');
+  var props=apexProperties();
+  var activated=Date.parse(props.getProperty('APEX_LIVE_START_AFTER')||'');
+  if(!isFinite(activated))throw new Error('Live intake requires a recorded start cutoff');
+  // Recheck every eligible response with the idempotent write endpoint. The
+  // recurring recovery cursor is left in place for rollback.
+  var result=apexReconcileResponseBatch_(props,config,activated,APEX_LEGACY_FINAL_CURSOR);
+  Logger.log('APEX CUTOVER: checked '+result.processed+' response(s); created '+result.created+
+    ' missing booking(s); morePending='+result.morePending+'. No customer data logged.');
+  return result;
 }
 
 function apexLegacyTriggers_(form) {
@@ -812,9 +833,9 @@ function apexDisableRetiredLegacyIntake() {
   var form=apexRequireClosedLegacyForm_();
   var props=apexProperties();
   if(props.getProperty('APEX_LEGACY_RETIRED')!=='true'){
-    var result=reconcileApexRecentResponses();
+    var result=apexVerifyLegacyResponseLedger_();
     if(result.processed||result.morePending){
-      throw new Error('Final drain delivered additional responses; verify the ledger and run again');
+      throw new Error('Final drain checked additional responses; verify the ledger and run again');
     }
   }
   var grouped=apexLegacyTriggers_(form);
@@ -827,6 +848,27 @@ function apexDisableRetiredLegacyIntake() {
     throw new Error('Legacy trigger readback found remaining triggers');
   }
   Logger.log('APEX CUTOVER: legacy trigger deletion verified; Form and booking history preserved.');
+}
+
+/** After the retired Worker version is serving and the legacy route returns 404. */
+function apexRemoveRetiredLegacyIntakeCredential() {
+  apexRequireNativeBookingLive_();
+  var form=apexRequireClosedLegacyForm_();
+  var props=apexProperties();
+  var grouped=apexLegacyTriggers_(form);
+  if(props.getProperty('APEX_LEGACY_RETIRED')!=='true'||
+     props.getProperty('APEX_INTAKE_ENABLED')!=='false'||
+     grouped.onApexFormSubmit.length||grouped.apexHourlyRecovery.length){
+    throw new Error('Disable and verify the legacy intake triggers first');
+  }
+  var response=UrlFetchApp.fetch('https://apex-kennels-api.muaz-shafiq18.workers.dev/api/ingest',{
+    method:'post',contentType:'application/json',payload:'{}',
+    muteHttpExceptions:true,followRedirects:false
+  });
+  if(response.getResponseCode()!==404)throw new Error('The legacy Worker route is still present');
+  props.deleteProperty('APEX_INTAKE_TOKEN');
+  if(props.getProperty('APEX_INTAKE_TOKEN'))throw new Error('Retired Form credential is still present');
+  Logger.log('APEX CUTOVER: retired Form credential removed. Rollback requires a newly provisioned matching credential.');
 }
 
 /** Rollback before credential removal, or after the operator restores both credentials. */
@@ -848,5 +890,6 @@ function apexRestoreRetiredLegacyIntake() {
   form.setAcceptingResponses(true);
   if(!form.isAcceptingResponses())throw new Error('Legacy Form did not reopen');
   props.deleteProperty('APEX_LEGACY_RETIRED');
+  props.deleteProperty(APEX_LEGACY_FINAL_CURSOR);
   Logger.log('APEX CUTOVER: legacy intake restored with the original window and cursor.');
 }

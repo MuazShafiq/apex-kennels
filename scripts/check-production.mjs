@@ -77,7 +77,7 @@ async function runChecks() {
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({source:'unauthenticated-monitor'})
   });
-  if(reject.status!==401) throw new Error('Unauthenticated intake returned '+reject.status+' (expected 401)');
+  if(reject.status!==404) throw new Error('Retired legacy intake returned '+reject.status+' (expected 404)');
 
   // Exercise each private lane, including a forged assertion. These GETs use
   // no record identifiers and cannot approve, issue, retry or send anything.
@@ -125,7 +125,7 @@ for(let attempt=1;attempt<=10;attempt++){
   try {
     await runChecks();
     if(base.origin===workerOrigin)await checkPagesGateway();
-    console.log('Cloudflare production checks passed: health, disabled public booking, current preview, intake auth, staff denial, synthetic previews');
+    console.log('Cloudflare production checks passed: health, disabled public booking, current preview, retired intake, staff denial, synthetic previews');
     failure=undefined;
     break;
   } catch(error) {

@@ -34,6 +34,10 @@ export async function checkBookingCutover(origin,fetcher=fetch){
   const identity=await health.json();
   if(identity.status!=='ok'||identity.service!=='apex-intake')throw new Error('Wrong Worker identity');
   await checkLiveBooking(request,base.origin);
+  const retired=await request('/api/ingest',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+  });
+  if(retired.status!==404)throw new Error('Retired legacy intake did not return 404');
   // The configured feed rejects anonymous requests before querying Neon.
   const emailFeed=await request(emailFeedPath);
   if(emailFeed.status!==401)throw new Error('Worker booking email feed did not return 401');
@@ -59,5 +63,5 @@ export async function checkBookingCutover(origin,fetcher=fetch){
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   await checkBookingCutover(process.env.APEX_WORKER_ORIGIN||workerOrigin);
-  console.log('PASS live booking config, protected booking email feed, empty-envelope/origin rejection and private routes');
+  console.log('PASS live booking config, retired legacy intake, protected booking email feed, empty-envelope/origin rejection and private routes');
 }

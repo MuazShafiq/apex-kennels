@@ -663,3 +663,27 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 
 - Locally integrated main `a1023fa` into the isolated #130 worktree. The cutover monitor requires the canonical Pages staff Access redirect and 404 for the legacy intake and email-feed paths on Pages. It still requires 401 for the direct Worker email feed without credentials. The Form fallback stays active in this draft.
 - Node 24 passed 391 application tests, typecheck and Worker dry-run. All 45 monitor and Pages gateway tests passed. The draft's tracked production booking flag is true for the future cutover and preview and staging remain closed. Nothing was pushed, deployed or activated. cdx-74 owns the release after Fatima's final checks.
+
+### 2026-11-29 | cdx-18 | Post-cutover legacy endpoint retirement draft
+
+- Prepared a separate retirement branch from 6165ae5. Removes the legacy /api/ingest route and deployment-time intake token provisioning, while preserving native booking, the independent email feed, existing records and the existing archive/rollback path. Closed and live smoke scripts assert 404 for the retired route.
+- The Form credential helper requires live native booking, the closed redirect message, disabled legacy settings, zero legacy triggers and a 404 from the retired Worker route. Added synthetic refusal and rollback coverage. Updated the manual closed deployment guard to refuse source config with booking set true.
+- Local typecheck, 365 tests, Wrangler dry-run, 37 monitor/gateway tests, Form syntax and PowerShell deploy fixtures passed. No production deploy, legacy Form test, trigger change, credential change or message. cdx-18 owns the native canary and the post-acceptance retirement order.
+
+### 2026-11-29 | cdx-18 | Final eligible Form ledger reconciliation
+
+- The retirement draft now checks every eligible Form response from the original live activation cutoff with a separate final cursor. Each authenticated intake 200 or 201 advances the cursor. Conflicts and failed delivery stop the batch for private investigation. Normal scheduled recovery keeps its original cursor for rollback. Triggers remain enabled until a final recheck finds zero pending responses.
+- The isolated fixture demonstrated a missing response before the recurring recovery cursor, an interruption among equal-timestamp responses, idempotent readback of existing records and exclusion of pre-activation history. All 366 tests, typecheck, Form syntax and Worker dry-run passed. No production Form test, message, deployment or activation. cdx-18 owns the coordinated native canary.
+
+### 2026-11-29 | cdx-18 | Post-cutover booking email monitoring
+
+- The retirement draft's live monitor now requires the Worker feed to reject an anonymous request with 401 and Pages to return 404 for the same path. Direct no-credential probes returned those statuses on the serving release. This catches a disabled or exposed feed without reading booking data, polling with the Apps Script credential, or sending a message. cdx-18 owns native receipt verification during acceptance.
+
+### 2026-11-29 | cdx-18 | Retirement draft release order
+
+- Prepared the retirement branch on the persistent booking draft while retaining the post-retirement monitor. After native activation is in production main and the live version is verified, retarget the retirement draft to main and confirm the release diff excludes initial activation. cdx-18 owns the release.
+
+### 2026-11-30 | cdx-74 | Future legacy Form retirement draft
+
+- Locally stacked #131 on the reconciled #130 commit `c8cc1ea`. It inherits the Pages Access, owner roles and email-feed checks. The additional no-write monitor requires the retired Worker intake to return 404. Retire intake only after native activation, final Form ledger reconciliation and trigger checks.
+- Node 24 passed 388 application tests, typecheck and Worker dry-run. All 46 monitor and Pages gateway tests passed, along with Form syntax and synthetic PowerShell deploy guards. Both drafts passed 48 Chromium layouts and the synthetic browser-to-Worker booking suite. The #131 dependency junction failed in-place installation, so its build and browser checks used an exact temporary export of the staged runtime. No remote branch, production gate, Form or provider changed. cdx-74 owns subsequent release execution.

@@ -1,16 +1,14 @@
 <#
 .SYNOPSIS
-  Deploy Apex production Worker from clean main, preserving Form configuration.
+  Deploy Apex production Worker from clean main with native bookings closed.
 .DESCRIPTION
   Requires production Cloudflare DATABASE_URL secret.
   Checks clean and up-to-date main, runs tests and Worker dry-run, and requires
   explicit typed confirmation. Verifies remote closed gates and full production
-  smoke before/after deployment. -RotateIntakeToken generates a separate random
-  production token and puts it on the Windows clipboard for Apps Script.
-  Does not alter Form triggers, enable intake, backfill, or send invoices.
+  smoke before and after deployment. The retired legacy endpoint stays closed.
 #>
 [CmdletBinding()]
-param([switch]$RotateIntakeToken)
+param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -77,6 +75,10 @@ try {
   if ($head -cne $remote) {throw 'Local main differs from remote; run git pull --ff-only first.'}
   $dirty=@(& git status --porcelain)
   if ($dirty.Count -ne 0) {throw 'Working tree has uncommitted changes; refusing production deploy.'}
+  $sourceConfig=Get-Content -LiteralPath (Join-Path $root 'wrangler.jsonc') -Raw | ConvertFrom-Json
+  if ($sourceConfig.vars.APEX_PUBLIC_BOOKING_ENABLED -cne 'false') {
+    throw 'This closed-gate deploy requires source config with public booking explicitly false.'
+  }
 
   Write-Host 'Running Node typecheck, tests, and Worker dry-run before deployment...' -ForegroundColor Cyan
   & npm.cmd run cf:check
@@ -89,38 +91,14 @@ try {
   if ($secretNames -notcontains 'DATABASE_URL') {
     throw 'Production Worker DATABASE_URL secret missing. Do not supply development connection string.'
   }
-  if (-not $RotateIntakeToken -and $secretNames -notcontains 'INTAKE_API_SECRET') {
-    throw 'Production Worker intake secret missing. Investigate existing Form configuration; do not rotate credentials as a deployment workaround.'
-  }
-
   Assert-ApexClosedDeployment
   Assert-ApexProductionSmoke
-  $ack=Read-Host 'Type DEPLOY-APEX-PRODUCTION to deploy Worker code (existing Google Form configuration is preserved)'
+  $ack=Read-Host 'Type DEPLOY-APEX-PRODUCTION to deploy Worker code with native bookings closed'
   if ($ack -cne 'DEPLOY-APEX-PRODUCTION') {throw 'Deployment cancelled.'}
   & $wrangler deploy --config wrangler.jsonc
   if ($LASTEXITCODE -ne 0) {throw 'Production Worker deployment failed.'}
   Assert-ApexClosedDeployment
   Assert-ApexProductionSmoke
-  Write-Host 'PRODUCTION WORKER DEPLOYED; closed-gate endpoint checks passed. Form configuration is unchanged; authenticated Form submission was not tested.' -ForegroundColor Green
-
-  if ($RotateIntakeToken) {
-    $bytes=New-Object byte[] 32
-    $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($bytes) } finally {$rng.Dispose()}
-    $token=-join ($bytes | ForEach-Object {$_.ToString('x2')})
-    try {
-      $token | & $wrangler secret put INTAKE_API_SECRET --config wrangler.jsonc
-      if ($LASTEXITCODE -ne 0) {throw 'Production intake token rotation failed.'}
-      Set-Clipboard -Value $token
-      Write-Host 'Production-only intake token rotated and copied to your Windows clipboard.' -ForegroundColor Green
-      Write-Host 'Paste into Form-bound Apps Script > Project Settings > Script Properties: APEX_INTAKE_TOKEN'
-      Write-Host ('Set APEX_API_URL to '+$url+'/api/ingest')
-      Write-Host 'Keep APEX_INTAKE_ENABLED=false and APEX_OWNER_APPROVED_LIVE=false.'
-      Write-Host "Clear clipboard afterward: Set-Clipboard -Value ''"
-    } finally {
-      Remove-Variable token -ErrorAction SilentlyContinue
-      [Array]::Clear($bytes,0,$bytes.Length)
-    }
-  }
+  Write-Host 'Production Worker deployed. Closed-gate checks and the retired intake check passed.' -ForegroundColor Green
 }
 finally {Pop-Location}

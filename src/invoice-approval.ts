@@ -28,7 +28,7 @@ function canonical(value:unknown):string {
 }
 export function requireInvoiceOwner(actor:string,config:ApprovalConfig,issuance=false):void {
   if(config.enabled!=='true'||issuance&&config.issuanceEnabled!=='true')fail('Invoice workflow is disabled',503);
-  if(!isStaffOperationalOwner(actor,config.ownerEmail,config.additionalOwnerEmails))fail('Only a configured invoice owner may perform this action',403);
+  if(!isStaffOperationalOwner(actor,config.ownerEmail,config.additionalOwnerEmails))fail('Only the configured invoice owner may perform this action',403);
 }
 function bank(config:ApprovalConfig):ApprovalSnapshot['payment'] {
   let p:ApprovalSnapshot['payment']|undefined;

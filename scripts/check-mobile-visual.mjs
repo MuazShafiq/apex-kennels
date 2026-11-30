@@ -11,7 +11,7 @@ import {renderStaffDraftReview,prepareStaffDraftReview} from '../src/staff-invoi
 import {renderStaffPinChecker} from '../src/staff-location.ts';
 import {renderInvoiceApprovalPage} from '../src/staff-invoice-approval.ts';
 import {makeReviewSnapshot} from '../src/staff-saved-review.ts';
-import {confirmExactPin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact} from './gate-picker-browser-fixture.mjs';
+import {confirmExactPin,pastePin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact} from './gate-picker-browser-fixture.mjs';
 
 const demoSource={
   bookingId:'a2026111-0e00-4c11-8a00-000000000033',
@@ -332,11 +332,11 @@ try{
   assert(await page.locator('#maps-link').evaluate(input=>getComputedStyle(input).fontSize)==='16px',
     name+' paste field is too small for mobile focus');
   await page.locator('#google-gate').screenshot({path:'mobile-'+name+'-google-gate.png'});
-  await page.locator('#maps-link').fill('https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
+  await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
   await page.locator('#map-fallback').click();
   await page.locator('#confirm-gate').click();
   assert(await page.locator('#selected-location-link').isVisible(),name+' pickup pin not visible');
-  await page.locator('#maps-link').fill('https://maps.app.goo.gl/ambiguous');
+  await pastePin(page.locator('#maps-link'),'https://maps.app.goo.gl/ambiguous');
   await page.waitForFunction(()=>document.querySelector('#coordinate-status')?.textContent.includes('latitude, longitude'));
   assert((await page.locator('#coordinate-status').innerText()).includes('latitude, longitude'),
     name+' ambiguous short link lacks coordinates fallback');

@@ -17,11 +17,19 @@ export async function revealPinFallback(page,prefix=''){
 
 export async function confirmExactPin(page,value,prefix=''){
   await revealPinFallback(page,prefix);
-  await page.locator('#'+prefix+'maps-link').fill(value);
+  await pastePin(page.locator('#'+prefix+'maps-link'),value);
   await page.locator('#gate-picker').waitFor({state:'visible'});
   await page.locator('#map-fallback').click();
   await page.locator('#'+prefix+'confirm-gate').click();
   await page.locator('#'+prefix+'selected-location-link').waitFor({state:'visible'});
+}
+
+export async function pastePin(input,value){
+  await input.evaluate((field,text)=>{
+    field.focus();
+    field.value=text;
+    field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:text}));
+  },value);
 }
 
 // Replaces only the locally hosted map-library script. The app, selection

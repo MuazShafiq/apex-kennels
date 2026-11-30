@@ -3,6 +3,7 @@ import test from 'node:test';
 import {handleWorkerRequest, type StaffOptions, type WorkerEnv} from './cloudflare-worker.ts';
 import {handleBusinessSettings} from './staff-business-settings.ts';
 import type {RateCard} from './rate-card.ts';
+import {FUEL_SOURCE} from './islamabad-petrol-rate.ts';
 
 const origin='https://example.workers.dev';
 const owner='fixture-owner@example.test';
@@ -91,6 +92,30 @@ test('additional operational owners retain the original settings owner and requi
     const mutation=await handleWorkerRequest(new Request(api,{method:'POST'}),added,undefined,options);
     assert.equal(mutation.status,403);
   }
+});
+
+test('settings exposes a protected verified national fuel baseline and no fallback price',async()=>{
+  const path=origin+'/staff/settings/fuel-baseline';
+  let calls=0;
+  const fuel={pricePkrPerLitre:299.7,effectiveDate:'2026-11-16',retrievedAt:'2026-11-28T09:00:00Z'};
+  const options:StaffOptions={context:context(staff),businessSettings:{fetchFuelBaseline:async()=>{
+    calls++;
+    return {ok:true,rate:{...fuel,product:'Motor Spirit (Petrol)',currency:'PKR',unit:'litre',publisher:'OilPrices.pk',
+      notificationAuthority:'OGRA',sourceUrl:FUEL_SOURCE.primary,geographicBasis:'Pakistan national notified price; Islamabad pump freight excluded',
+      daysSinceEffective:12,requiresStaffReview:true}};
+  }}};
+  assert.equal((await handleWorkerRequest(new Request(path),env,undefined,{...options,context:undefined})).status,403);
+  assert.equal((await handleWorkerRequest(new Request(path,{method:'POST'}),env,undefined,options)).status,405);
+  assert.equal(calls,0);
+  const response=await handleWorkerRequest(new Request(path),env,undefined,options);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{...fuel,attribution:FUEL_SOURCE.attribution});
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  const unavailable=await handleWorkerRequest(new Request(path),env,undefined,{...options,businessSettings:{
+    fetchFuelBaseline:async()=>({ok:false,reason:'UNAVAILABLE_OR_UNVERIFIED',detail:'fixture unavailable'}),
+  }});
+  assert.equal(unavailable.status,503);
+  assert.deepEqual(await unavailable.json(),{error:'Published petrol rate unavailable'});
 });
 
 test('settings publish requires recent owner authentication, same origin and a session-scoped CSRF token',async()=>{

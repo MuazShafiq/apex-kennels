@@ -57,6 +57,10 @@ const server=createServer(async(req,res)=>{
       {},r=>r.json(),{
         read:async()=>({now:new Date('2026-11-28T09:00:02Z'),current:liveRate,cards:liveRate===rate?[rate]:[liveRate,rate],
           impact:{issued:1,saved:2,open:3},highestReservedNumber:0}),
+        fetchFuelBaseline:async()=>({ok:true,rate:{product:'Motor Spirit (Petrol)',pricePkrPerLitre:330,currency:'PKR',unit:'litre',
+          effectiveDate:'2026-11-16',retrievedAt:'2026-11-28T09:00:02Z',publisher:'OilPrices.pk',notificationAuthority:'OGRA',
+          sourceUrl:'https://oilprices.pk/api/latest',geographicBasis:'Pakistan national notified price; Islamabad pump freight excluded',
+          daysSinceEffective:12,requiresStaffReview:true}}),
         publish:async(_url,_actor,body)=>{
           published=body;
           liveRate={...rate,...body.card,version:4,effectiveFrom:'2026-11-28T09:00:01Z',summary:'Fixture publication'};
@@ -205,6 +209,8 @@ try{
      await page.getByRole('heading',{name:'Business settings.'}).waitFor();
      assert(await page.locator('h1').evaluate(el=>el===document.activeElement),name+' settings heading does not receive focus');
      assert(await page.locator('#stdPackage').textContent()===(liveRate===rate?'PKR 65,000':'PKR 71,000'),name+' settings package price missing');
+     await page.getByText(/PKR 330\/L.*effective 2026-11-16.*checked/).waitFor();
+     assert(/PKR 2,726 rounded up/.test(await page.locator('#transport-example').textContent()),name+' incorrect transport example');
      const menu=page.locator('.ak-st-menu summary');
      if(viewport.width<900){
        await menu.press('ArrowDown');

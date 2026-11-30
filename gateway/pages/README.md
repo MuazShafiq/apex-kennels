@@ -6,7 +6,7 @@ The existing `apexkennels.pages.dev` project forwards to the Apex Worker via its
 
 - Staff forwarding requires `APEX_STAFF_PAGES_ENABLED=true`, the canonical HTTPS Pages origin, and a Cloudflare Access assertion. Versioned deployment URLs and previews stay closed. The Worker validates the signature, issuer, audience and allowlisted email and validates same-origin mutations.
 - The existing Apex Staff application covers the canonical `/staff` and `/staff/*` destinations alongside its original Worker hostname. Its audience and allow policy apply to both. Keep `/` and `/book` public.
-- Capture the current deployment before deploying this project from `gateway/pages` using `npx wrangler pages deploy site --project-name apexkennels --branch main --config wrangler.jsonc`. Check signed-out, valid unallowlisted and allowlisted staff sessions, including queue, direct detail links, Studio assets, Settings and PDF. Keep the original Worker staff URLs active. If a check fails, roll back in the Pages dashboard and verify both hosts again.
+- Capture the current deployment before deploying this project from `gateway/pages` using `npx wrangler pages deploy site --project-name apexkennels --branch main`. Wrangler discovers the nested `wrangler.jsonc` in that directory. Check signed-out, valid unallowlisted and allowlisted staff sessions, including queue, direct detail links, Studio assets, Settings and PDF. Keep the original Worker staff URLs active. If a check fails, roll back in the Pages dashboard and verify both hosts again.
 
 ## Restricted gateway
 

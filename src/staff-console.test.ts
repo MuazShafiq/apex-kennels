@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {PDFDocument} from 'pdf-lib';
 import {handleWorkerRequest, type WorkerEnv, type StaffList, type StaffContext} from './cloudflare-worker.ts';
 import {parseStaffFilter,type StaffBooking} from './staff-bookings.ts';
+import {renderStaffConsoleHtml} from './staff-console.ts';
 
 const origin='https://example.workers.dev';
 const env:WorkerEnv={
@@ -359,8 +360,49 @@ test('run sheet shows distinct lanes and uses recorded arrival for the selected 
   assert.match(html,/<h2>.* To review<\/h2><span class="lane-count">1 stay/);
   assert.match(html,/<h2>.* Approved stays<\/h2><span class="lane-count">2 stays/);
   assert.match(html,/<h2>.* Closed<\/h2><span class="lane-count">1 stay/);
-  assert.match(html,/aria-current="true">.*<span class="chip in">Checked in<\/span>.*Arrived Dog/);
-  assert.match(html,/<span class="chip approved">Approved<\/span>.*Expected Dog/);
+  assert.match(html,/aria-current="true">.*<h3>Arrived Dog<\/h3><span class="chip in">.*?<\/svg>Checked in<\/span>/);
+  assert.match(html,/<h3>Expected Dog<\/h3><span class="chip approved">.*?<\/svg>Approved<\/span>/);
   assert.match(html,/href="\/staff\/booking\?id=arrived&amp;from=run&amp;status=all&amp;q=">View details/);
   assert.doesNotMatch(html,/\/staff\/location|sample@example\.test/);
+});
+
+test('run sheet displays saved facts and the seven-day Karachi calendar',()=>{
+  const base:StaffBooking={
+    ...booking,id:'4a21c0de-89ab-42d3-a456-426614174001',status:'reviewing',
+    petNames:'Demo Dog',petBreeds:'Demo Breed <mock>',petCount:2,
+    startDate:'2026-12-12',endDate:'2026-12-12',isSynthetic:false,
+    cameraCageRequested:true,transportService:'both',savedEstimatePkr:7500
+  };
+  const html=renderStaffConsoleHtml([base],{
+    demo:false,filter:{status:'all',query:''},now:new Date('2026-12-11T19:01:00Z'),
+  });
+  assert.match(html,/<small>REF<\/small>4A21/);
+  assert.match(html,/Demo Breed &lt;mock&gt; · 2 dogs · Sample/);
+  assert.match(html,/12 Dec <span>· 1 billed day<\/span>/);
+  assert.match(html,/<dt>Estimate<\/dt><dd>PKR 7,500 · saved estimate/);
+  assert.match(html,/<dt>Space<\/dt><dd>Camera cage requested/);
+  assert.match(html,/Pickup and drop-off · Estimate not saved/);
+  assert.equal((html.match(/<time datetime=/g)??[]).length,7);
+  assert.match(html,/<li class="day today"><time datetime="2026-12-12"/);
+  assert.match(html,/2 pending gate requests/);
+});
+
+test('closed status chip uses a bounded queue filter and retains direct status links',async()=>{
+  const seen:string[]=[];
+  const closed:StaffList=async(_url,filter)=>{
+    seen.push(filter.status);
+    assert.equal(filter.query,'Demo Dog');
+    return [{...booking,status:'cancelled'}];
+  };
+  for(const filter of ['closed','cancelled']){
+    const response=await handleWorkerRequest(new Request(origin+'/staff?status='+filter+'&q=Demo+Dog'),env,undefined,{
+      context:valid,list:closed,
+    });
+    const html=await response.text();
+    assert.equal(response.status,200);
+    assert.match(html,new RegExp('value="'+filter+'" aria-pressed="true"'));
+    assert.match(html,new RegExp('&amp;status='+filter+'&amp;q=Demo\\+Dog'));
+    assert.match(html,/<details open><summary>1 stay closed/);
+  }
+  assert.deepEqual(seen,['closed','cancelled']);
 });

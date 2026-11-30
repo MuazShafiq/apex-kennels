@@ -654,3 +654,12 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - The authorized USB Pixel 2 XL (Android 11) ran canonical Pages in its native Chrome. ADB typing and Android clipboard copy/paste passed. The embedded map accepted a touch-selected gate after explicit confirmation. Native Maps sharing from a public landmark opened an unconfirmed map position. Zooming left it unconfirmed, and tapping a different point then confirming passed.
 - A freshly long-pressed public dropped pin produced a Google share with a six-decimal coordinate title and seven-decimal exact marker. Production rejected that pair before this change. The resolver now requires the title to match the exact marker when rounded to the title's stated precision and keeps the full selected marker. The genuine short link passed the corrected resolver. Conflicting titles, data markers and query coordinates still fail closed.
 - Installed portable Android Platform-Tools and reused Chrome CDP and the existing booking fixture. Native booking stayed closed. Device tests ended at gate confirmation and submitted no bookings.
+
+### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
+
+- Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.
+
+### 2026-11-30 | cdx-74 | Future native booking activation draft
+
+- Locally integrated main `a1023fa` into the isolated #130 worktree. The cutover monitor requires the canonical Pages staff Access redirect and 404 for the legacy intake and email-feed paths on Pages. It still requires 401 for the direct Worker email feed without credentials. The Form fallback stays active in this draft.
+- Node 24 passed 391 application tests, typecheck and Worker dry-run. All 45 monitor and Pages gateway tests passed. The draft's tracked production booking flag is true for the future cutover and preview and staging remain closed. Nothing was pushed, deployed or activated. cdx-74 owns the release after Fatima's final checks.

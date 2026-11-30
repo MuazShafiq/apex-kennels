@@ -4,6 +4,7 @@ import {assertPagesStaffAccess} from './check-pages-staff-access.mjs';
 
 const workerOrigin='https://apex-kennels-api.muaz-shafiq18.workers.dev';
 const pagesOrigin='https://apexkennels.pages.dev';
+const emailFeedPath='/api/owner-email-feed';
 
 async function checkLiveBooking(request,origin){
   const config=await request('/api/book/config');
@@ -33,6 +34,9 @@ export async function checkBookingCutover(origin,fetcher=fetch){
   const identity=await health.json();
   if(identity.status!=='ok'||identity.service!=='apex-intake')throw new Error('Wrong Worker identity');
   await checkLiveBooking(request,base.origin);
+  // The configured feed rejects anonymous requests before querying Neon.
+  const emailFeed=await request(emailFeedPath);
+  if(emailFeed.status!==401)throw new Error('Worker booking email feed did not return 401');
   // Keep security evidence in the live mode without reading staff/customer records.
   for(const path of ['/staff','/staff/booking','/staff/draft','/staff/invoices']){
     const response=await request(path);
@@ -49,10 +53,11 @@ export async function checkBookingCutover(origin,fetcher=fetch){
     for(const path of ['/staff','/staff/api/bookings','/staff/booking/action'])
       assertPagesStaffAccess(await pagesRequest(path),path);
     if((await pagesRequest('/api/ingest')).status!==404)throw new Error('Pages intake API exposed');
+    if((await pagesRequest(emailFeedPath)).status!==404)throw new Error('Pages booking email feed exposed');
   }
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   await checkBookingCutover(process.env.APEX_WORKER_ORIGIN||workerOrigin);
-  console.log('PASS live booking config, empty-envelope/origin rejection and private routes (Worker and canonical Pages when in production)');
+  console.log('PASS live booking config, protected booking email feed, empty-envelope/origin rejection and private routes');
 }

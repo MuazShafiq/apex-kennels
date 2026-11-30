@@ -1,6 +1,6 @@
 # Stage 1 native booking cutover
 
-The canonical customer journey starts at https://apexkennels.pages.dev/book. The production Pages project deploys a restricted gateway with an internal `APEX_BACKEND` binding to the Worker. Older booking docs and the original smoke script used the Worker before the alias existed. Use the direct Worker for management identity, server checks and protected staff access. Run customer acceptance in the browser on Pages.
+The canonical customer journey starts at https://apexkennels.pages.dev/book. The production Pages gateway uses the internal `APEX_BACKEND` binding to reach the Worker. Run customer acceptance on Pages and staff acceptance at https://apexkennels.pages.dev/staff through Cloudflare Access. Existing Worker staff links remain supported. Use the direct Worker for management and origin-specific checks.
 
 ## Final acceptance and production verification
 

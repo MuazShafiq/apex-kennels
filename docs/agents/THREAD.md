@@ -649,6 +649,12 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Verified the founder's Android link expands to a Google place identity. The booking resolver reads an identity-matched position through the bounded public embed redirect. The resulting map start cannot be confirmed until the customer selects the exact entrance. Staff resolution remains strict. The live-provider mobile-emulated browser check passed against the local Worker using native clipboard paste, the actual named-place and dropped-pin shares, and a deliberate map tap. Unit, booking browser, and mobile visual checks passed.
 - Native booking remains closed. Physical Android acceptance and Fatima's acceptance are pending. Carry forward prior WhatsApp and Cloudflare Access proof.
 
+### 2026-12-01 | cdx-18 | Dedicated Pixel 2 XL physical acceptance
+
+- The authorized USB Pixel 2 XL (Android 11) ran canonical Pages in its native Chrome. ADB typing and Android clipboard copy/paste passed. The embedded map accepted a touch-selected gate after explicit confirmation. Native Maps sharing from a public landmark opened an unconfirmed map position. Zooming left it unconfirmed, and tapping a different point then confirming passed.
+- A freshly long-pressed public dropped pin produced a Google share with a six-decimal coordinate title and seven-decimal exact marker. Production rejected that pair before this change. The resolver now requires the title to match the exact marker when rounded to the title's stated precision and keeps the full selected marker. The genuine short link passed the corrected resolver. Conflicting titles, data markers and query coordinates still fail closed.
+- Installed portable Android Platform-Tools and reused Chrome CDP and the existing booking fixture. Native booking stayed closed. Device tests ended at gate confirmation and submitted no bookings.
+
 ### 2026-11-29 | cdx-18 | Reproducible bounded native canary
 
 - Added a repository canary operator with read-only rehearsal, an independent timed rollback process, early closure after the synthetic booking, and exact-version recovery. Preflight verifies both public hosts are closed and only the booking gate differs between the reviewed Worker inventories. Unacknowledged or unobserved deployment leaves the watchdog armed through its original deadline.

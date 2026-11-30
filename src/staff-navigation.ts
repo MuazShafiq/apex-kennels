@@ -16,7 +16,11 @@ export function renderStaffNav(active: Destination, showToolLinks: boolean, emai
   const links = destinations.filter(([name]) => demo ? name === 'run' : showToolLinks || name === 'run' || name === 'alerts')
     .map(([name, path, text]) => '<a href="' + (name === 'run' ? home : path) + '"'
       + (name === active ? ' aria-current="page"' : '') + '>' + text + '</a>').join('');
-  const identity = email ? '<span class="ak-st-who">Signed in: ' + escapeHtml(email) + '</span>' : '';
+  const account = email?.split('@')[0];
+  const identity = email && account ? '<span class="ak-st-who" title="' + escapeHtml(email) + '">'
+    + '<span class="ak-st-avatar" aria-hidden="true">' + escapeHtml(account[0].toUpperCase()) + '</span>'
+    + '<span class="ak-st-sr">Signed in: ' + escapeHtml(email) + '</span>'
+    + '<span aria-hidden="true">' + escapeHtml(account) + '</span></span>' : '';
   return '<header class="ak-st-header"><a class="ak-st-logo" href="' + home + '" aria-label="Apex Kennels run sheet">'
     + '<span class="ak-st-badge" aria-hidden="true"></span><span class="ak-st-wordmark">APEX<span>KENNELS</span></span>'
     + '</a><nav class="ak-st-tabs" aria-label="Staff sections">' + links + '</nav>' + identity

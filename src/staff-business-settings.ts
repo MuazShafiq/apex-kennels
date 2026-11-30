@@ -4,6 +4,8 @@ import {
   publishRateCard, readBusinessSettings, RateCardMutationError, withdrawRateCard,
 } from './rate-card-store.ts';
 import {maskedConfiguredPayment, type ApprovalConfig} from './invoice-approval.ts';
+import {FUEL_SOURCE, fetchCurrentIslamabadPetrolBaseline} from './islamabad-petrol-rate.ts';
+import {isStaffOperationalOwner} from './staff-owner-role.ts';
 import {renderStaffNav, staffNavAssets} from './staff-navigation.ts';
 
 type Settings = Awaited<ReturnType<typeof readBusinessSettings>>;
@@ -34,6 +36,7 @@ export type BusinessSettingsDeps = {
   read?:typeof readBusinessSettings;
   publish?:typeof publishRateCard;
   withdraw?:typeof withdrawRateCard;
+  fetchFuelBaseline?:typeof fetchCurrentIslamabadPetrolBaseline;
 };
 
 function csrf(request: Request): string {
@@ -47,22 +50,29 @@ function json(body: unknown, status = 200, headers: Record<string,string> = {}):
   return Response.json(body, {status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
 }
 
-function renderBusinessSettings(settings: Settings, email: string, token: string, canPublish: boolean, invoice: ApprovalConfig): string {
+function renderBusinessSettings(settings: Settings, email: string, token: string, owner: boolean, invoice: ApprovalConfig): string {
   const {now, current, cards, impact, highestReservedNumber} = settings;
   const scheduled = scheduledCard(cards, now);
   const floor = invoice.manualNumberFloor ?? '';
   const nextNumber = /^\d{4}$/.test(floor) ? Math.max(highestReservedNumber, Number(floor))+1 : null;
   const payment = maskedConfiguredPayment(invoice);
+  const canPublish = owner && !!token;
+  const invoiceOwner = isStaffOperationalOwner(email, invoice.ownerEmail, invoice.additionalOwnerEmails);
   const readOnly = canPublish ? '' : ' disabled';
+  const help = new Map<string,string>([
+    ['packageDiscount','Exactly 30 billed days, either cage, chosen by staff.'],
+    ['freshnessHours','The route and fuel price must both be checked within this window before issue.'],
+  ]);
   const input = (field: typeof fields[number]) => {
     const [key,label,unit,min,max,step] = field;
     const boarding = unit==='PKR';
     return '<label class="settings-field" for="'+key+'"><span>'+label+'</span><span class="settings-control'+(boarding?' settings-currency':'')+'">'
       +(boarding?'<span class="settings-prefix" aria-hidden="true">PKR</span>':'')
       +'<input id="'+key+'" name="'+key+'" type="number" min="'+min+'" max="'+max+'" step="'+step+'"'
-      +' value="'+escapeHtml(current[key])+'" aria-describedby="'+key+'-error" required'+readOnly+'>'
+      +' value="'+escapeHtml(current[key])+'" aria-describedby="'+(help.has(key)?key+'-help ':'')+key+'-error" required'+readOnly+'>'
       +'<span aria-hidden="true">'+(boarding?(key==='packageDiscount'?'per dog':'a day'):unit)
-      +'</span></span><small id="'+key+'-error" class="settings-error"></small></label>';
+      +'</span></span>'+(help.has(key)?'<small id="'+key+'-help" class="settings-help">'+help.get(key)+'</small>':'')
+      +'<small id="'+key+'-error" class="settings-error"></small></label>';
   };
   const cardDraft:CardDraft = {
     stdDaily:current.stdDaily,cameraDaily:current.cameraDaily,packageDiscount:current.packageDiscount,
@@ -88,28 +98,37 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<a href="#rates" aria-current="location">Rates &amp; packages</a><a href="#transport">Transport</a><a href="#invoices">Invoices &amp; payments</a>'
     +'<a href="#access">Access</a><a href="#history">Change history</a></nav>'
     +'<form class="settings-form" novalidate><section id="rates"><h2>Rates &amp; packages</h2>'
-    +'<p>Per dog. Arrival and collection both count as billed days.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
+    +'<p>Per dog, per billed day. The booking form, estimates and Stay Log Fact posts use the current card. Issued invoices retain their saved rates.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
     +'<div class="settings-derived" aria-live="polite"><strong>30-day package prices</strong>'
     +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera <output id="cameraPackage"></output></span></div></div></div>'
-    +'<p>Grooming is free.</p></section>'
-    +'<section id="transport"><h2>Transport</h2><p>Each pickup or drop-off is a full loop via Bawli. Transport charges round up.</p>'
-    +'<div class="settings-grid">'+fields.slice(3,6).map(input).join('')+'</div>'
+    +'<dl class="settings-facts"><dt>Grooming</dt><dd>Free with every stay</dd><dt>Billed days</dt><dd>Arrival and collection both count</dd></dl></section>'
+    +'<section id="transport"><h2>Transport</h2><p>Each pickup or drop-off is a full loop from the kennel entrance via Bawli. Divide total driven kilometres by fuel economy, multiply by the fuel price, add the markup and round up to the whole rupee.</p>'
+    +'<div class="settings-grid"><div class="settings-field"><span>Vehicle</span><small class="settings-help">Apex van · petrol</small></div>'+fields.slice(3,6).map(input).join('')+'</div>'
     +'<fieldset'+readOnly+'><legend>Fuel price</legend><label><input type="radio" name="fuelMode" value="published"'
-    +(current.fuelMode==='published'?' checked':'')+'> Published national petrol rate</label>'
-    +'<label><input type="radio" name="fuelMode" value="fixed"'+(current.fuelMode==='fixed'?' checked':'')+'> Fixed price</label></fieldset>'
+    +(current.fuelMode==='published'?' checked':'')+'> <span>Published national petrol rate<small class="settings-help" id="published-fuel" role="status">Checking published rate…</small></span></label>'
+    +'<label><input type="radio" name="fuelMode" value="fixed"'+(current.fuelMode==='fixed'?' checked':'')+'> <span>Fixed price<small class="settings-help">Use when the published rate is unavailable or doesn’t apply. Requires a reason and expires at the end of the selected date in Karachi.</small></span></label></fieldset>'
     +'<div class="settings-grid" id="fixed-settings"'+(current.fuelMode==='fixed'?'':' hidden')+'>'+input(fields[6])
     +'<label class="settings-field" for="fixedUntil"><span>End date</span><input id="fixedUntil" name="fixedUntil" type="date" min="'+state.today
     +'" value="'+escapeHtml(current.fixedUntil)+'" aria-describedby="fixedUntil-error"'+readOnly+'><small id="fixedUntil-error" class="settings-error"></small></label>'
     +'<label class="settings-field" for="fixedReason"><span>Reason</span><input id="fixedReason" name="fixedReason" type="text" maxlength="120" value="'
     +escapeHtml(current.fixedReason)+'" aria-describedby="fixedReason-error"'+readOnly+'><small id="fixedReason-error" class="settings-error"></small></label></div>'
-    +'<p>Route points are managed by the developer and saved with each route.</p></section>'
+    +'<dl class="settings-facts"><dt>Route points</dt><dd>Every saved route keeps the kennel entrance, Bawli waypoint and confirmed gate points it used.</dd><dt>Fuel baseline</dt><dd>National price excluding Islamabad pump freight. Tolls and driver time are excluded.</dd></dl>'
+    +'<div class="settings-example"><strong>Worked example · 82.6 km</strong><p id="transport-example" aria-live="polite">Waiting for a fuel price.</p></div></section>'
     +'<section id="invoices"><h2>Invoices &amp; payments</h2><dl>'
-    +'<dt>Next invoice number</dt><dd>'+(nextNumber===null?'Awaiting verified Canva sequence':nextNumber>9999?'Sequence exhausted':String(nextNumber).padStart(4,'0'))+'</dd>'
+    +'<dt>Next invoice number</dt><dd>'+(nextNumber===null?'Awaiting verified Canva sequence':nextNumber>9999?'Sequence exhausted':String(nextNumber).padStart(4,'0')+' · numbers are never reused')+'</dd>'
     +'<dt>Payment details</dt><dd>'+escapeHtml(payment??'Awaiting verified payment details')+'</dd>'
+    +'<dt>Invoice approval</dt><dd>'+(invoice.enabled==='true'?'Enabled':'Off')+'</dd>'
+    +'<dt>Invoice issuance</dt><dd>'+(invoice.enabled==='true'&&invoice.issuanceEnabled==='true'?'Enabled':'Off')+'</dd>'
     +'<dt>WhatsApp invoice sending</dt><dd>'+(invoice.deliveryEnabled==='true'?'Enabled':'Off')+'</dd></dl>'
     +(canPublish?'<a class="settings-secondary" href="/staff/settings/payment-verification">Replace payment details</a>'
-      +'<p>Requires a recent owner sign-in and re-verification. Issued invoices keep their payment details.</p>':'')+'</section>'
-    +'<section id="access"><h2>Access</h2><p>Owner · Rate cards and invoice approval</p><p>Staff · Run sheet, estimates and Studio</p></section>'
+      +'<p>Requires a recent owner sign-in and re-verification.</p>':'')
+    +'<p class="settings-example">Issued invoices keep the rate card, fuel price and payment details they were issued with. Corrections are recorded separately.</p></section>'
+    +'<section id="access"><h2>Access</h2><table class="settings-roles"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Can</th></tr></thead><tbody>'
+    +'<tr><th scope="row">You</th><td><span class="settings-chip">'+(owner||invoiceOwner?'Owner':'Staff')+'</span></td><td>'
+    +(owner?'Manage rate cards and payment re-verification. ':'View rate cards. ')
+    +(invoiceOwner?'Manage invoices when the invoice workflow is enabled. ':'')+'Use the Run sheet, estimates and Stay Log Studio.</td></tr>'
+    +'<tr><th scope="row">Front desk</th><td><span class="settings-chip">Staff</span></td><td>Use the Run sheet, estimates and Stay Log Studio. View rate cards.</td></tr>'
+    +'</tbody></table><p>Manage staff identities in Cloudflare Access.</p></section>'
     +'<section id="history"><h2>Change history</h2><ul class="settings-history">'+history+'</ul>'
     +(canPublish&&scheduled?'<button type="button" id="withdraw-card" data-version="'+scheduled.version+'">Withdraw version '+scheduled.version+'</button>':'')
     +'</section>'
@@ -150,6 +169,13 @@ export async function handleBusinessSettings(
 ): Promise<Response> {
   const url = new URL(request.url);
   const token = owner ? csrf(request) : '';
+  if (url.pathname === '/staff/settings/fuel-baseline') {
+    if (request.method !== 'GET') return json({error:'Method not allowed'},405,{Allow:'GET'});
+    const result = await (deps.fetchFuelBaseline ?? fetchCurrentIslamabadPetrolBaseline)();
+    if (!result.ok) return json({error:'Published petrol rate unavailable'},503);
+    const {pricePkrPerLitre,effectiveDate,retrievedAt} = result.rate;
+    return json({pricePkrPerLitre,effectiveDate,retrievedAt,attribution:FUEL_SOURCE.attribution});
+  }
   if (url.pathname === '/staff/settings/payment-verification') {
     if (request.method !== 'GET') return json({error:'Method not allowed'},405,{Allow:'GET'});
     if (!owner || !recent || !token) return json({error:'Sign in again as the owner to verify payment details.'},403);
@@ -159,7 +185,7 @@ export async function handleBusinessSettings(
     if (request.method !== 'GET') return json({error:'Method not allowed'},405,{Allow:'GET'});
     try {
       const settings = await (deps.read ?? readBusinessSettings)(databaseUrl);
-      return new Response(renderBusinessSettings(settings,actor,token,owner&&!!token,invoice),{headers:settingsHeaders});
+      return new Response(renderBusinessSettings(settings,actor,token,owner,invoice),{headers:settingsHeaders});
     } catch { return json({error:'Business settings unavailable'},503); }
   }
   const publish = url.pathname === '/staff/settings/rate-cards';

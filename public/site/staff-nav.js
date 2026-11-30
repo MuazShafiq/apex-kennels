@@ -83,6 +83,19 @@ if (detailTabs) {
     };
     showTab(locationIndex());
     window.addEventListener('hashchange',()=>showTab(locationIndex()));
+    for (const link of document.querySelectorAll('[data-detail-jump]')) {
+      link.addEventListener('click', event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const target = document.getElementById(link.hash.slice(1));
+        if (!target) return;
+        event.preventDefault();
+        const index = panels.indexOf(target);
+        if (index >= 0) showTab(index);
+        if (location.hash !== link.hash) history.pushState(history.state,'',link.hash);
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start'});
+      });
+    }
     for (const [index, tab] of tabs.entries()) {
       tab.addEventListener('click',event=>{
         if (event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;

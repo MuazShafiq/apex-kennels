@@ -524,3 +524,9 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Production migration 011 has the verified v3 seed, three RLS tables, eight enabled triggers and both validated invoice snapshot constraints. Local compatibility passed for historical issued PDF bytes and the pre-011 draft writer. WebKit at 320px and Chromium at 1440px observed the same public rates on the homepage and booking preview.
 - Live readback found bookings closed and two independent protected paths intact: legacy Form intake and booking email. Financial and WhatsApp activation flags stayed closed. The separately protected Business Settings owner binding is present. The previous closed rollback pair is Worker bf8c24db-ef90-4faf-810b-c08d289ce339 and Pages d688631d-dba5-4ed1-9999-298e6c594e16; keep the additive migration on rollback.
 - Future booking and retirement drafts now preserve Stage 2 rates and staff tools. Invoice readiness verified provider-free in local browser and PostgreSQL. cdx-18 remains production operator. Direct Meta onboarding proceeds in a separate lane with no customer sends or use of existing WhatsApp accounts.
+
+### 2026-11-30 | cdx-18 | Authenticated Stage 2 production readback
+
+- Renewed the founder's Cloudflare Access session and loaded production Business Settings. It showed the seeded standard and camera rates, with owner publishing controls absent for the founder's staff account.
+- Stay Log Studio loaded and mounted against the signed-in production Worker, and its bootstrap returned HTTP 200 with rate card v3. One synthetic Fact Prices PNG export confirmed in the UI. Read-only Neon on br-dry-lab-azyb3ewl found exactly one matching audit record with v3 and 1080 × 1350 dimensions and no identifying content in its payload.
+- No rate was published and no booking, invoice, payment or WhatsApp activation changed. Fatima's positive owner-path check remains part of her own staff session.

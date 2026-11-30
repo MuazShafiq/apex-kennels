@@ -480,6 +480,10 @@ try{
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Pausing while typing numeric coordinates must not open the map');
   assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Typing must keep field focus');
   await pinField.pressSequentially('.08');
+  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
+  assert.match(await fallback.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
+  assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Inline pin review must keep field focus');
+  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'A valid typed pin can be reviewed before Done or blur');
   await pinField.press('Enter');
   await fallback.page.locator('#gate-picker').waitFor({state:'visible'});
   await fallback.page.locator('#map-fallback').click();
@@ -560,10 +564,23 @@ try{
   await failed.page.route('**/*maplibre*.js',route=>route.abort());
   await failed.page.locator('#transport-pickup').check();
   await failed.page.locator('#choose-map').click();
-  await failed.page.locator('#map-status').filter({hasText:'could not load'}).waitFor();
+  await failed.page.locator('#map-status').filter({hasText:'The map is unavailable'}).waitFor();
   assert.equal(await failed.page.locator('#map-confirm').isDisabled(),true);
   await failed.page.locator('#map-fallback').click();
-  await confirmExactPin(failed.page,'33.7, 73.08');
+  const failedPin=failed.page.locator('#maps-link');
+  await failedPin.pressSequentially('33.7, 73.08');
+  await failed.page.locator('#confirm-gate').waitFor({state:'visible'});
+  assert.equal(await failed.page.locator('#gate-picker').isVisible(),false);
+  await failed.page.locator('#confirm-gate').click();
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
+  await pastePin(failedPin,'33.71, 73.09');
+  await failed.page.locator('#map-status').filter({hasText:'still review your coordinates'}).waitFor();
+  await failed.page.getByRole('button',{name:'Review this pin without the map'}).click();
+  const inlineConfirm=failed.page.locator('#confirm-gate');
+  assert.equal(await inlineConfirm.evaluate(button=>button===document.activeElement),true);
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),false,'The fallback must never confirm a new pin itself');
+  await inlineConfirm.click();
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
   await failed.page.close();
 
   // Every default run loads the actual pinned MapLibre library and CSP

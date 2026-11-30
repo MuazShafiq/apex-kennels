@@ -97,7 +97,7 @@ test('book page lazily loads one pinned local map and keeps private credentials 
 test('customer-facing booking retains service details, exact six terms and no redundant UI',()=>{
   const html=readFileSync('public/book/index.html','utf8').replace(/\s+/g,' ');
   const js=readFileSync('public/book/app.js','utf8');
-  for(const benefit of ['Two meals daily','weekly vet check-ups']){
+  for(const benefit of ['Meals, play and weekly vet checks.','Plus 24/7 CCTV.']){
     assert.ok(html.includes(benefit),benefit);
   }
   assert.match(html,/data-booking-rate="no"/);

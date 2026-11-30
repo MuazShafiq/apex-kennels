@@ -45,14 +45,88 @@ for (const menu of document.querySelectorAll('.ak-st-menu')) {
   });
 }
 
-for (const link of document.querySelectorAll('[data-staff-select]')) {
-  link.addEventListener('click', event => {
-    if (!matchMedia('(min-width:1240px)').matches || event.button || event.ctrlKey
-      || event.metaKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
-    location.assign(link.dataset.staffSelect);
-  });
+function enhanceRunSheet() {
+  const form = document.querySelector('form.tools');
+  const main = document.querySelector('main');
+  if (!form || !main || location.pathname !== '/staff') return;
+
+  let timer = 0;
+  let request = 0;
+  async function update(url, {push = true, focusCard = false} = {}) {
+    const target = new URL(url, location.href);
+    if (target.origin !== location.origin || target.pathname !== location.pathname) return false;
+    const current = ++request;
+    try {
+      const response = await fetch(target, {credentials:'same-origin',headers:{Accept:'text/html'},cache:'no-store'});
+      if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return false;
+      const parsed = new DOMParser().parseFromString(await response.text(),'text/html');
+      const next = parsed.querySelector('main');
+      if (!next?.querySelector('.run') || current !== request) return false;
+      main.replaceChildren(...next.childNodes);
+      if (push) history.pushState({},'',target);
+      const nextForm = main.querySelector('form.tools');
+      if (nextForm) bindForm(nextForm);
+      if (focusCard) main.querySelector('[data-staff-select][aria-current="true"]')?.focus();
+      else if (document.activeElement === document.body) main.querySelector('.search input')?.focus();
+      bindCards();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function bindForm(currentForm) {
+    const input = currentForm.querySelector('input[name="q"]');
+    currentForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const data = new FormData(currentForm);
+      const button = event.submitter;
+      if (button?.name) data.set(button.name,button.value);
+      if (!data.has('status')) data.set('status',currentForm.querySelector('.filter[aria-pressed="true"]')?.value??'all');
+      const target = new URL(currentForm.action,location.href);
+      target.search = new URLSearchParams(data).toString();
+      if (!await update(target,{focusCard:false})) HTMLFormElement.prototype.submit.call(currentForm);
+    });
+    currentForm.querySelectorAll('button.filter').forEach(button => button.addEventListener('click', event => {
+      event.preventDefault();
+      const data = new FormData(currentForm);
+      data.set(button.name,button.value);
+      const target = new URL(currentForm.action,location.href);
+      target.search = new URLSearchParams(data).toString();
+      void update(target,{focusCard:false}).then(ok=>{if(!ok)location.assign(target.href);});
+    }));
+    input?.addEventListener('input',() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const data = new FormData(currentForm);
+        data.set('status',currentForm.querySelector('.filter[aria-pressed="true"]')?.value??'all');
+        const target = new URL(currentForm.action,location.href);
+        target.search = new URLSearchParams(data).toString();
+        void update(target,{focusCard:false});
+      },220);
+    });
+  }
+  function bindCards() {
+    for (const link of main.querySelectorAll('[data-staff-select]')) {
+      link.addEventListener('click',event => {
+        if (!matchMedia('(min-width:1240px)').matches || event.button || event.ctrlKey
+          || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        const target = new URL(link.dataset.staffSelect,location.href);
+        if (target.origin === location.origin && target.pathname === location.pathname)
+          void update(target,{focusCard:true}).then(ok=>{if(!ok)location.assign(target.href);});
+      });
+      link.addEventListener('dblclick',event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        location.assign(link.href);
+      });
+    }
+  }
+  bindForm(form);
+  bindCards();
+  window.addEventListener('popstate',() => void update(location.href,{push:false}));
 }
+enhanceRunSheet();
 
 if (location.pathname === '/staff' && new URLSearchParams(location.search).get('focus') === 'stay') {
   document.querySelector('[data-staff-select][aria-current=true]')?.focus();

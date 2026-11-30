@@ -427,6 +427,7 @@ body {
   font-weight: 850;
   letter-spacing: -0.03em;
 }
+.bk .st-t span:empty { display: none; }
 .bk .st-t span {
   font-size: 14px;
   line-height: 1.35;

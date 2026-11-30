@@ -58,6 +58,8 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
   const payment = maskedConfiguredPayment(invoice);
   const canPublish = owner && !!token;
   const invoiceOwner = isStaffOperationalOwner(email, invoice.ownerEmail, invoice.additionalOwnerEmails);
+  const staffDisplayName = email.split('@')[0].split(/[._+-]+/).filter(Boolean)
+    .map(part => part.charAt(0).toLocaleUpperCase('en')+part.slice(1)).join(' ') || 'You';
   const readOnly = canPublish ? '' : ' disabled';
   const help = new Map<string,string>([
     ['packageDiscount','Exactly 30 billed days, either cage, chosen by staff.'],
@@ -123,12 +125,14 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +(canPublish?'<a class="settings-secondary" href="/staff/settings/payment-verification">Replace payment details</a>'
       +'<p>Requires a recent owner sign-in and re-verification.</p>':'')
     +'<p class="settings-example">Issued invoices keep the rate card, fuel price and payment details they were issued with. Corrections are recorded separately.</p></section>'
-    +'<section id="access"><h2>Access</h2><table class="settings-roles"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Can</th></tr></thead><tbody>'
-    +'<tr><th scope="row">You</th><td><span class="settings-chip">'+(owner||invoiceOwner?'Owner':'Staff')+'</span></td><td>'
-    +(owner?'Manage rate cards and payment re-verification. ':'View rate cards. ')
-    +(invoiceOwner?'Manage invoices when the invoice workflow is enabled. ':'')+'Use the Run sheet, estimates and Stay Log Studio.</td></tr>'
-    +'<tr><th scope="row">Front desk</th><td><span class="settings-chip">Staff</span></td><td>Use the Run sheet, estimates and Stay Log Studio. View rate cards.</td></tr>'
-    +'</tbody></table><p>Manage staff identities in Cloudflare Access.</p></section>'
+    +'<section id="access"><h2>Access</h2><div class="settings-access-list">'
+    +'<article class="settings-access-role"><h3>'+escapeHtml(staffDisplayName)+' <span class="settings-chip">'+(owner?'Owner':'Staff')+'</span></h3><p>'
+    +(owner?'Change business settings, approve and issue invoices, everything staff can do.'
+      :invoiceOwner?'Manage invoices when the invoice workflow is enabled. Use the Run sheet, estimates and Stay Log Studio.'
+      :'Run sheet, bookings, estimates and Stay Log Studio. Sees rates, can’t change them.')+'</p></article>'
+    +'<article class="settings-access-role"><h3>Front desk <span class="settings-chip">Staff</span></h3>'
+    +'<p>Run sheet, bookings, estimates and Stay Log Studio. Sees rates, can’t change them.</p></article>'
+      +'</div><p class="settings-access-note">Manage staff identities in Cloudflare Access.</p></section>'
     +'<section id="history"><h2>Change history</h2><ul class="settings-history">'+history+'</ul>'
     +(canPublish&&scheduled?'<button type="button" id="withdraw-card" data-version="'+scheduled.version+'">Withdraw version '+scheduled.version+'</button>':'')
     +'</section>'

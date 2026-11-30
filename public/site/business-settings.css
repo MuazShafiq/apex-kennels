@@ -36,3 +36,8 @@
 @media(max-width:1023px){.settings-layout{display:block}.settings-sections{z-index:1;top:0;display:flex;gap:6px;overflow-x:auto;background:#f2f8fc;padding:8px 2px;margin-bottom:9px}.settings-sections a{flex:none;border-color:var(--hair);border-radius:99px;background:white}.settings-sections a[aria-current=location]{color:white;background:var(--raven);box-shadow:none}}
 @media(max-width:640px){.settings-grid,.settings dl{grid-template-columns:minmax(0,1fr)}.settings{padding-bottom:120px}.settings dl{gap:2px}.settings dd{margin-bottom:10px}.settings-bar{position:fixed;inset:auto 0 0;border-radius:12px 12px 0 0;padding:8px 12px max(8px,env(safe-area-inset-bottom));flex-wrap:wrap}.settings-bar span{flex-basis:100%}}
 @media(max-width:420px){.settings-roles :is(th,td){padding:7px 4px;overflow-wrap:anywhere}.settings-roles .settings-chip{padding:4px 8px}}
+.settings-access-list{display:grid;margin-top:10px}
+.settings-access-role{padding:12px 0;border-bottom:1px solid var(--hair)}
+.settings-access-role h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
+.settings-access-role p{margin:8px 0 0;color:var(--muted);line-height:1.4}
+.settings-access-note{margin-top:12px;color:var(--muted)}

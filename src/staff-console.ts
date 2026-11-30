@@ -70,9 +70,9 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,52px);line-height:.98;letter-spa
 .lane-cards{display:grid;gap:10px}
 .stay{display:flex;gap:10px;align-items:flex-start;padding:12px;min-width:0;border:1px solid var(--hair);border-radius:14px;background:white;text-decoration:none;overflow-wrap:anywhere}
 .stay:hover,.stay[aria-current]{border-color:#120709;box-shadow:inset 0 0 0 1px #120709}
-.stay-bib{display:grid;flex:0 0 auto;justify-items:center;gap:3px;min-width:40px;padding:5px 3px;color:#120709;background:#e3eff6;border-radius:5px;font-size:11px;font-weight:700}
-.stay-bib small{font-size:8px;letter-spacing:.09em}
-.stay[aria-current] .stay-bib{background:#fd6e6e}
+.stay-bib{position:relative;display:grid;flex:0 0 74px;width:74px;height:60px;align-content:center;justify-items:center;gap:2px;padding:0;color:#120709;background:#fff;border:2px solid #120709;border-radius:9px;font-size:19px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.stay-bib small{font-size:9.5px;letter-spacing:.12em}
+.stay[aria-current] .stay-bib{color:#120709;background:#fd6e6e}
 .stay-body{flex:1;min-width:0}.stay-title{display:flex;justify-content:space-between;align-items:start;gap:3px 8px;flex-wrap:wrap}
 .stay h3{font-size:18px;line-height:1.15;font-weight:850;letter-spacing:-.03em}
 .stay-meta,.stay-period{margin-top:3px;font-size:13px}.stay-period{font-weight:650}

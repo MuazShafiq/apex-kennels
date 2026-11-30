@@ -643,6 +643,12 @@ This is the **cross-agent project thread** read by `cc-muaz`, `cc-umer`, `cdx-18
 - Expose the existing inline confirmation from the map dialog when a valid exact pin is already available. Live Pages MapLibre assets and OpenFreeMap style, sprite, and tiles loaded in an independent mobile-emulated browser. The physical Android map failure was not reproduced. Browser fixtures exercise confirmation with the map library blocked.
 - Native booking remains closed pending the physical Android retest and Fatima's acceptance. Prior WhatsApp delivery and Access evidence stand.
 
+### 2026-11-30 | cdx-18 | Unified customer gate selection
+
+- Typed and pasted coordinates and exact shared pins now lead to one inline gate confirmation. The field keeps keyboard focus during typing and the optional map stays separate. Removed the extra map adjustment button from each result card.
+- Verified the founder's Android link expands to a Google place identity. The booking resolver reads an identity-matched position through the bounded public embed redirect. The resulting map start cannot be confirmed until the customer selects the exact entrance. Staff resolution remains strict. The live-provider mobile-emulated browser check passed against the local Worker using native clipboard paste, the actual named-place and dropped-pin shares, and a deliberate map tap. Unit, booking browser, and mobile visual checks passed.
+- Native booking remains closed. Physical Android acceptance and Fatima's acceptance are pending. Carry forward prior WhatsApp and Cloudflare Access proof.
+
 ### 2026-11-29 | cdx-18 | Alert-feed monitor at initial native launch
 
 - Added the credential-free Worker 401 and Pages 404 booking email checks to the persistent activation draft. This covers the live native interval before legacy retirement as well as the later monitor on the retirement draft. No production deployment or message. cdx-18 owns the bounded canary.

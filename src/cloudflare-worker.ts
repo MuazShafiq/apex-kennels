@@ -405,7 +405,7 @@ export async function handleWorkerRequest(
       raw=(body as {link:string}).link.trim();
       if(raw.length<3||raw.length>2048)throw new Error();
     }catch{return json({error:'Paste a Google Maps link or latitude, longitude coordinates.',code:'INVALID_LINK'},400);}
-    const resolved=await (staff.resolvePin??resolveSharedGoogleMapsPin)(raw);
+    const resolved=staff.resolvePin?await staff.resolvePin(raw):await resolveSharedGoogleMapsPin(raw,{allowMapStart:true});
     if(!resolved.ok){
       if(resolved.reason==='REDIRECT_UNAVAILABLE')
         return json({error:'This Maps short link could not be opened. Copy the exact latitude, longitude of your gate from Google Maps and paste it here instead.',code:'LINK_UNAVAILABLE'},422);
@@ -413,8 +413,10 @@ export async function handleWorkerRequest(
         return json({error:'Use a Google Maps location link or latitude, longitude coordinates.',code:'UNSUPPORTED_LINK'},422);
       return json({error:'This Maps link does not expose an exact pin. Long-press your gate in Google Maps, then paste its latitude, longitude here. We will not guess from the map centre.',code:'NOT_EXACT_PIN'},422);
     }
-    if(!isTransportServiceLocation(resolved.pin.lat,resolved.pin.lon))
+    const location='start' in resolved?resolved.start:resolved.pin;
+    if(!isTransportServiceLocation(location.lat,location.lon))
       return json({error:'Pickup and drop-off are available only within Islamabad and Rawalpindi',code:'OUT_OF_SERVICE_AREA'},422);
+    if('start' in resolved)return json({mapStart:{latitude:location.lat,longitude:location.lon}});
     return json({latitude:resolved.pin.lat,longitude:resolved.pin.lon,
       mapsUrl:'https://www.google.com/maps/search/?api=1&query='+
         encodeURIComponent(resolved.pin.lat+','+resolved.pin.lon)});

@@ -1,10 +1,12 @@
 # Technical release-readiness handoff
 
-## Current assignment — Stage 2 deployment with native booking closed
+## Current assignment — Staff takeover and independent release readiness
 
-**cdx-18 owns production.** Deploy the finalized website, Business Settings, rate cards and Stay Log Studio independently of native booking and Form retirement. Keep native booking and separate invoice and WhatsApp gates closed. Preserve the working Form and the independent booking email feed. The founder authorized production migration 011 after preflight. Follow the [Stage 2 release procedure](../release-acceptance.md#stage-2-release-preparation).
+**cdx-74 owns production.** Stage 2 is deployed with native booking closed. The existing Access application protects the [canonical Pages staff console](https://apexkennels.pages.dev/staff) and the original Worker links. The founder's verified identity has an additive operational owner role. Business Settings and the owner alert console were authenticated live. Fatima's owner binding remains in place. Finance and messaging gates stay closed. See [current verification and remaining checks](THREAD.md).
 
-The native Pages canary and founder-side inbox and staff checks passed for `0DFF3DF5`. Carry that evidence into [Fatima's one-session checklist](../fatima-handoff.md#one-final-session). Native booking activation and Form retirement remain on their separate cutover runbook. Financial and WhatsApp release evidence advance independently.
+Carry forward native booking canary `0DFF3DF5` and prior Worker Access acceptance. Anonymous and invalid assertion requests were denied on both hosts. Signed synthetic tests verify Worker allowlist enforcement through Pages. A live authenticated Pages denial remains pending because there is no controlled outside identity. Do not change the live policy for that test.
+
+The public booking and Form retirement branches remain draft releases. Verify [Fatima's one-session checklist](../fatima-handoff.md#one-final-session), the remaining device and network checks, and the agreed release authorization before any cutover. Preserve the existing Form and independent booking email feed. Treat standalone invoice readiness and WhatsApp onboarding as separate gates. The Meta test callback passed its provider verification challenge on an isolated preview. Signed sample delivery and template approval still require provider readback.
 
 ## Historical assignment — 2026-11-22 booking release
 

@@ -227,7 +227,7 @@ test('detail highlights the saved estimate and keeps unresolved exact gates in t
     email:'staff@example.test',showTools:true,savedEstimate:estimate,currentRateVersion:4,
   });
   const html=render(booking,saved);
-  assert.match(html,/physical-nameplate"><h1>Rover &amp; &lt;script&gt;/);
+  assert.match(html,/physical-nameplate"><h1 tabindex="-1">Rover &amp; &lt;script&gt;/);
   assert.match(html,/class="estimate-total">PKR 8,234/);
   assert.match(html,/Boarding &lt;fixture&gt;<\/dt><dd>7,500/);
   assert.match(html,/<dt>Grooming<\/dt><dd>Free/);
@@ -245,4 +245,18 @@ test('detail highlights the saved estimate and keeps unresolved exact gates in t
   const unsaved=render(booking,null);
   assert.match(unsaved,/class="estimate-total">Not saved/);
   assert.doesNotMatch(unsaved,/PKR 8,234|Open saved estimate PDF/);
+});
+
+test('booking detail can mount a supplied Transport pane without replacing other tabs',()=>{
+  const chrome={email:'staff@example.test',showTools:true};
+  const fragment='<div class="staff-transport"><p>Prepared transport pane</p></div>';
+  const embedded=renderStaffBookingDetail(detail,undefined,{...chrome,transportPane:fragment});
+  assert.ok(embedded.includes('<div class="transport-panels" id="transport">'+fragment+'</div>'));
+  assert.match(embedded,/\.staff-transport \.transport-grid/);
+  assert.match(embedded,/Review price estimate/);
+  assert.doesNotMatch(embedded,/Price pickup \/ drop-off/);
+
+  const fallback=renderStaffBookingDetail(detail,undefined,chrome);
+  assert.match(fallback,/Price pickup \/ drop-off/);
+  assert.doesNotMatch(fallback,/\.staff-transport \.transport-grid/);
 });

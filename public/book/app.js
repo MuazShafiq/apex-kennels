@@ -44,6 +44,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       latitude>=SERVICE_BOUNDS[0][1]&&latitude<=SERVICE_BOUNDS[1][1]&&
       longitude>=SERVICE_BOUNDS[0][0]&&longitude<=SERVICE_BOUNDS[1][0];
   }
+  function explicitCoordinates(value){
+    const pair=value.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+    return pair?{latitude:Number(pair[1]),longitude:Number(pair[2])}:null;
+  }
   // Exact candidates and confirmed gates are separate. No source can confirm itself.
   function locationControl(prefix){
     const name=prefix?'drop-off':'pickup';
@@ -71,7 +75,8 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     }
     function clear(text){
       point=null;candidate=null;review.hidden=true;link.hidden=true;link.removeAttribute('href');
-      status.textContent=text||'No '+name+' gate selected';
+      const guidance=text||'No '+name+' gate selected';
+      if(status.textContent!==guidance)status.textContent=guidance;
       renderCandidate();
     }
     function setCandidate(latitude,longitude,source){
@@ -82,7 +87,8 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       candidate={latitude:Math.round(latitude*1e7)/1e7,longitude:Math.round(longitude*1e7)/1e7};
       fallbackCandidate=source!=='Map pin';
       review.hidden=!fallbackCandidate;
-      status.textContent=(source||'Pin')+' selected. Check the vehicle entrance and confirm this gate.';
+      const guidance=(source||'Pin')+' selected. Check the vehicle entrance and confirm this gate.';
+      if(status.textContent!==guidance)status.textContent=guidance;
       link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(candidate.latitude+','+candidate.longitude);
       link.hidden=false;
       coordinates.textContent=candidate.latitude.toFixed(5)+', '+candidate.longitude.toFixed(5);
@@ -99,6 +105,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const control={
       name,choose,slot:document.getElementById(prefix+'map-slot'),
       point:()=>point,candidate:()=>candidate,setCandidate,confirm:confirmCandidate,
+      canReviewInline:()=>!!candidate&&!point&&fallbackCandidate,
       showFallbackReview:visible=>{review.hidden=!visible||!candidate||!!point||!fallbackCandidate;},
       openGoogle:()=>{google.open=true;input.focus();},
       invalidate:()=>{input.value='';clear('Map moved. Confirm the vehicle gate again.');},
@@ -115,9 +122,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     async function resolve(value,requestVersion,intent){
       // Explicit coordinates also work offline, without WebGL, a map or a resolver.
-      const pair=value.match(/^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/);
+      const pair=explicitCoordinates(value);
       if(pair){
-        if(requestVersion===version&&setCandidate(Number(pair[1]),Number(pair[2]),'Exact pin')&&intent!==null)
+        if(requestVersion===version&&setCandidate(pair.latitude,pair.longitude,'Exact pin')&&intent!==null)
           gateMap.open(control,intent);
         return;
       }
@@ -151,7 +158,15 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       version++;gateMap.closeFor(control);gateMap.userIntent();
       uncommitted=true;
       if(pasted){readInput(true);return;}
-      clear(input.value.trim()?'Press Done or leave this field to check the pin.':undefined);
+      // Numeric input can preview a local candidate without opening a map or
+      // stealing focus. Every subsequent edit still invalidates confirmation.
+      const value=input.value.trim();
+      const pair=explicitCoordinates(value);
+      if(pair){
+        uncommitted=false;
+        setCandidate(pair.latitude,pair.longitude,'Exact pin');return;
+      }
+      clear(value?'Enter latitude, longitude. For a typed link, press Done or leave this field to check it.':undefined);
     });
     input.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.isComposing)return;
@@ -179,6 +194,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const status=document.getElementById('map-status');
     const loading=document.getElementById('map-loading');
     const confirm=document.getElementById('map-confirm');
+    const fallback=document.getElementById('map-fallback');
     const closeButton=document.getElementById('map-close');
     const mapStyle='https://tiles.openfreemap.org/styles/liberty';
     let active=null,map=null,library=null,ready=false,failed=false,contextLost=false,positioning=false,loadTimer=null,openVersion=0,intentVersion=0,lastView=null,movementActive=false;
@@ -199,11 +215,13 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     }
     function update(){
       const closeEnough=map&&map.getZoom()>=16;
+      const inline=active?.canReviewInline();
       confirm.disabled=!ready||failed||contextLost||movementActive||!closeEnough||!active?.candidate();
-      loading.hidden=ready;
-      loading.textContent=failed?'Map unavailable':'Loading map…';
+      loading.hidden=ready&&!contextLost;
+      loading.textContent=failed||contextLost?'Map unavailable':'Loading map…';
+      fallback.textContent=inline?'Review this pin without the map':'Use a Google Maps link or GPS instead';
       if(failed||contextLost){
-        status.textContent=contextLost?'The map display was interrupted. You can use Google Maps to check your gate.':'The map could not load. Use Google Maps or reopen the map to try again.';
+        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the vehicle gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
         return;
       }
       status.textContent=!ready?'Loading the map. Link, coordinate and GPS selection also work without it.':!closeEnough?'Zoom in to the vehicle entrance, then place the pin at your gate.':active?.candidate()?'Check the pin is at the vehicle entrance, then confirm.':'Move the map or tap your vehicle gate, then confirm.';
@@ -291,7 +309,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       const bounds=panel.getBoundingClientRect();
       if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)close();
     });
-    document.getElementById('map-fallback').addEventListener('click',()=>{const control=active;close(false);control?.openGoogle();});
+    fallback.addEventListener('click',()=>{
+      const control=active;
+      close(false);
+      if(control?.canReviewInline())control.focus();else control?.openGoogle();
+    });
     panel.addEventListener('cancel',event=>{event.preventDefault();close();});
     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
     confirm.addEventListener('click',()=>{if(!confirm.disabled&&active){active.confirm();close();}});

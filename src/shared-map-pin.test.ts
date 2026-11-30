@@ -112,6 +112,22 @@ test('Android-format share links distinguish coordinate pins from opaque named p
   assert.equal(calls,2,'A final Maps place ID must not trigger a follow-up page fetch');
 });
 
+test('native Android dropped-pin titles can round the precise selected marker',async()=>{
+  const android='https://maps.app.goo.gl/ExbRYDt75Y7w1Bqd8';
+  const data='/data=!4m6!3m5!1s0!7e2!8m2!3d33.7311917!4d73.0364941!18m1!1e1?entry=gps';
+  const redirect=(path:string):typeof fetch=>async()=>new Response(null,{
+    status:302,headers:{location:'https://www.google.com/maps/place/'+path+data}
+  });
+  const result=await resolveSharedGoogleMapsPin(android,{allowMapStart:true,fetcher:redirect('33.731192,73.036494')});
+  assert.deepEqual(result,{ok:true,pin:{lat:33.7311917,lon:73.0364941},verifiedBy:'google_maps_place',
+    customerConfirmationRequired:true,roadEntranceConfirmed:false});
+  for(const title of ['33.731193,73.036494','33.731192,73.036495','33.731,73.036']){
+    assert.deepEqual(await resolveSharedGoogleMapsPin(android,{allowMapStart:true,fetcher:redirect(title)}),{
+      ok:false,reason:'NOT_EXACT_PIN'
+    });
+  }
+});
+
 test('booking can centre a map from an Android place ID while staff still require a pin',async()=>{
   const android='https://maps.app.goo.gl/mqtzzfiXLo3M4BBt5?g_st=ac';
   const feature='0x38dfbefce01e6917:0x3e66e0de3e2598c0';

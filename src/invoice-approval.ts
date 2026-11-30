@@ -7,12 +7,13 @@ import {normalizePakistanWhatsappPhone} from './whatsapp-cloud.ts';
 import {APEX_KENNEL_LOCATION,APEX_KENNEL_ACCESS} from './apex-location-config.ts';
 import {isTransportServiceLocation} from './transport-service-area.ts';
 import {FUEL_SOURCE,parseNotifiedPetrolRate} from './islamabad-petrol-rate.ts';
+import {isStaffOperationalOwner} from './staff-owner-role.ts';
 
 export class InvoiceApprovalError extends Error {
   readonly status:number;
   constructor(message:string,status=409){super(message);this.status=status;}
 }
-export type ApprovalConfig={enabled?:string;issuanceEnabled?:string;deliveryEnabled?:string;ownerEmail?:string;bankDetailsJson?:string;manualNumberFloor?:string};
+export type ApprovalConfig={enabled?:string;issuanceEnabled?:string;deliveryEnabled?:string;ownerEmail?:string;additionalOwnerEmails?:string;bankDetailsJson?:string;manualNumberFloor?:string};
 export type InvoiceConsent={phone:string;purpose:'invoice_pdf';consentedAt:string;evidence:string;recordedBy:string};
 export type ApprovalInput={bookingId:string;revision:number;invoiceNumber:string;confirmed:true;transportVerified:boolean;fuelVerified:boolean;deliveryRequested?:boolean;issueRequested?:boolean;consent?:Omit<InvoiceConsent,'recordedBy'>};
 export type ApprovalSnapshot={version:1;review:ReviewSnapshot;reviewRevision:number;invoiceNumber:string;approvedBy:string;approvedAt:string;payment:{bank:'HBL';accountTitle:string;accountNumber:string;iban:string};transportVerified:boolean;fuelVerified:boolean;deliveryRequested:boolean;consent?:InvoiceConsent};
@@ -27,7 +28,7 @@ function canonical(value:unknown):string {
 }
 export function requireInvoiceOwner(actor:string,config:ApprovalConfig,issuance=false):void {
   if(config.enabled!=='true'||issuance&&config.issuanceEnabled!=='true')fail('Invoice workflow is disabled',503);
-  if(!config.ownerEmail||!/^\S+@\S+\.\S+$/.test(config.ownerEmail)||actor!==config.ownerEmail.trim().toLowerCase())fail('Only the configured invoice owner may perform this action',403);
+  if(!isStaffOperationalOwner(actor,config.ownerEmail,config.additionalOwnerEmails))fail('Only the configured invoice owner may perform this action',403);
 }
 function bank(config:ApprovalConfig):ApprovalSnapshot['payment'] {
   let p:ApprovalSnapshot['payment']|undefined;

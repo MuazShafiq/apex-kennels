@@ -10,6 +10,8 @@ Apex's `/staff*` pages are protected by **Cloudflare Zero Trust Access**, plus a
 4. **New for Workers Static Assets:** Set `STAFF_ACCESS_ISSUER` to the Cloudflare One team domain **including https**: `https://YOUR-TEAM.cloudflareaccess.com`. Find the actual team name in **Zero Trust → Settings → Team name and domain**. Do not guess or use the `workers.dev` hostname.
 5. Deploy updated `main`. When Cloudflare provides `ctx.access`, Worker uses that verified identity. When the Static Assets router omits it, Worker verifies the `Cf-Access-Jwt-Assertion` signature against the team's Cloudflare public keys, exact issuer, application AUD, token expiry, and the email allowlist. Missing/invalid tokens fail closed. No personal email, JWT or key contents are logged.
 
+Set `APEX_STAFF_OPERATIONAL_OWNER_EMAILS` as a Worker secret to add individually approved, comma-separated identities already in `STAFF_ALLOWED_EMAILS`. It grants operational roles for Business Settings, invoice management and the Owner alerts console. Keep each existing owner binding in place. Sensitive mutations still require a recent signed assertion and route-specific checks. This binding does not configure the WhatsApp recipient, payment details, or any activation gate.
+
 ## Verify after deployment
 
 - Signed-in, allowlisted staff can load `/staff`, `/staff/booking?id=...` and `/staff/draft?id=...`.

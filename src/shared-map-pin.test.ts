@@ -112,6 +112,39 @@ test('Android-format share links distinguish coordinate pins from opaque named p
   assert.equal(calls,2,'A final Maps place ID must not trigger a follow-up page fetch');
 });
 
+test('booking can centre a map from an Android place ID while staff still require a pin',async()=>{
+  const android='https://maps.app.goo.gl/mqtzzfiXLo3M4BBt5?g_st=ac';
+  const feature='0x38dfbefce01e6917:0x3e66e0de3e2598c0';
+  const cid='4496528523106031808';
+  const named='https://www.google.com/maps/place/Shah+Faisal+Mosque/data=!4m2!3m1!1s'+feature+'!18m1!1e1';
+  const centre=[33.730288,73.0369511];
+  const embed='https://www.google.com/maps?output=embed&cid='+cid;
+  const forwarded='https://www.google.com/maps/embed?origin=public&pb=fixture';
+  const calls:string[]=[];
+  const fetcher:typeof fetch=async(request)=>{
+    const url=String(request);calls.push(url);
+    if(url===android)return new Response(null,{status:302,headers:{location:named}});
+    if(url===embed)return new Response(null,{status:301,headers:{location:forwarded}});
+    assert.equal(url,forwarded);
+    return new Response('ignored viewport 31.4823558,74.4849408\ninitEmbed('+JSON.stringify([[[feature,'Public landmark',centre,cid]]])+');',{
+      headers:{'Content-Type':'text/html; charset=UTF-8'}
+    });
+  };
+  assert.deepEqual(await resolveSharedGoogleMapsPin('Shah Faisal Mosque\n'+android,{fetcher,allowMapStart:true}),{
+    ok:true,start:{lat:centre[0],lon:centre[1]}
+  });
+  assert.equal(calls.length,3);
+  calls.length=0;
+  assert.deepEqual(await resolveSharedGoogleMapsPin(android,{fetcher}),{ok:false,reason:'NOT_EXACT_PIN'});
+  assert.deepEqual(calls,[android]);
+  assert.deepEqual(await resolveSharedGoogleMapsPin(named+'!3d33.73!4d73.036',{allowMapStart:true}),{
+    ok:true,start:{lat:33.73,lon:73.036}
+  });
+  assert.deepEqual(await resolveSharedGoogleMapsPin(named,{allowMapStart:true,fetcher:async()=>new Response(
+    'initEmbed([["0x1:0x2","Different place",[33.73,73.036],"2"]]);',{headers:{'Content-Type':'text/html'}}
+  )}),{ok:false,reason:'NOT_EXACT_PIN'});
+});
+
 test('SSRF and unsafe redirects fail closed; never request attacker/private hosts',async()=>{
   let calls=0;
   const blocked=[

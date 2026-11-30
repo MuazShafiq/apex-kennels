@@ -480,6 +480,10 @@ try{
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Pausing while typing numeric coordinates must not open the map');
   assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Typing must keep field focus');
   await pinField.pressSequentially('.08');
+  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
+  assert.match(await fallback.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
+  assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Inline pin review must keep field focus');
+  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'A valid typed pin can be reviewed before Done or blur');
   await pinField.press('Enter');
   await fallback.page.locator('#gate-picker').waitFor({state:'visible'});
   await fallback.page.locator('#map-fallback').click();
@@ -560,10 +564,23 @@ try{
   await failed.page.route('**/*maplibre*.js',route=>route.abort());
   await failed.page.locator('#transport-pickup').check();
   await failed.page.locator('#choose-map').click();
-  await failed.page.locator('#map-status').filter({hasText:'could not load'}).waitFor();
+  await failed.page.locator('#map-status').filter({hasText:'The map is unavailable'}).waitFor();
   assert.equal(await failed.page.locator('#map-confirm').isDisabled(),true);
   await failed.page.locator('#map-fallback').click();
-  await confirmExactPin(failed.page,'33.7, 73.08');
+  const failedPin=failed.page.locator('#maps-link');
+  await failedPin.pressSequentially('33.7, 73.08');
+  await failed.page.locator('#confirm-gate').waitFor({state:'visible'});
+  assert.equal(await failed.page.locator('#gate-picker').isVisible(),false);
+  await failed.page.locator('#confirm-gate').click();
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
+  await pastePin(failedPin,'33.71, 73.09');
+  await failed.page.locator('#map-status').filter({hasText:'still review your coordinates'}).waitFor();
+  await failed.page.getByRole('button',{name:'Review this pin without the map'}).click();
+  const inlineConfirm=failed.page.locator('#confirm-gate');
+  assert.equal(await inlineConfirm.evaluate(button=>button===document.activeElement),true);
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),false,'The fallback must never confirm a new pin itself');
+  await inlineConfirm.click();
+  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
   await failed.page.close();
 
   // Every default run loads the actual pinned MapLibre library and CSP
@@ -632,7 +649,7 @@ try{
   const outagePage=interrupted.page;
   // Minimal version-2 vector tile with an empty roads layer and extent 4096.
   const tilePbf=Buffer.from('1a0c78020a05726f616473288020','hex');
-  let releaseStyle,releaseTiles,styleRequests=0,tileRequests=0,failedTiles=0,recoveredTiles=0;
+  let releaseStyle,releaseTiles,styleRequests=0,failedTiles=0,recoveredTiles=0;
   const slowStyle=new Promise(resolve=>{releaseStyle=resolve;});
   const slowTiles=new Promise(resolve=>{releaseTiles=resolve;});
   let connection='slow';
@@ -644,7 +661,6 @@ try{
       return route.fulfill({json:{version:8,sources:{roads:{type:'vector',tiles:['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf']}},
         layers:[{id:'roads',type:'line',source:'roads','source-layer':'roads'}]}});
     }
-    tileRequests++;
     if(connection==='slow')await slowTiles;
     if(connection==='offline'){
       failedTiles++;
@@ -671,11 +687,12 @@ try{
   assert.equal(await outagePage.locator('#map-loading').isVisible(),true);
   assert.equal(await outagePage.locator('#map-confirm').isDisabled(),true);
   assert.equal(await outagePage.locator('#dropoff-confirm-gate').isVisible(),false);
+  const firstTile=outagePage.waitForRequest(request=>request.url().includes('/fixture/'));
   releaseStyle();
+  await firstTile;
   await outagePage.locator('#map-loading').waitFor({state:'hidden'});
   const outageCanvas=outagePage.locator('#map-canvas canvas');
   await waitForBrowser(outagePage,()=>!document.querySelector('#map-confirm').disabled);
-  assert(tileRequests>0,'Fixture should hold actual tile requests');
   assert.equal(recoveredTiles,0,'Confirmation must work while all tile responses are pending');
   await outagePage.locator('#map-confirm').click();
   assert.match(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);

@@ -64,10 +64,26 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const coordinates=document.getElementById(prefix+'gate-coordinates');
     const sourceText=document.getElementById(prefix+'gate-source');
     const confirmed=document.getElementById(prefix+'gate-confirmed');
+    const methods=choose.closest('[data-gate-methods]');
+    const primaryAction=choose.parentNode;
+    const primaryLabel=choose.querySelector('b');
+    const chooseLabel=primaryLabel.textContent;
+    const confirmedNote=card.querySelector('[data-confirmed-note]');
     let point=null,candidate=null,mapStart=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
     function renderCandidate(){
       card.hidden=!candidate;
       confirmed.hidden=!point;
+      confirmedNote.hidden=!point;
+      if(point&&choose.parentNode===primaryAction){
+        confirmed.parentNode.insertBefore(choose,document.getElementById(prefix+'change-gate'));
+        choose.classList.add('tl');
+        primaryLabel.textContent='Adjust on map';
+      }else if(!point&&choose.parentNode!==primaryAction){
+        primaryAction.prepend(choose);
+        choose.classList.remove('tl');
+        primaryLabel.textContent=chooseLabel;
+      }
+      methods.hidden=!!point;
       card.classList.toggle('ok',!!point);
       state.classList.toggle('ok',!!point);
       state.textContent=point?'Confirmed':candidate?'Check your pin':'Not set';
@@ -117,7 +133,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const openMap=()=>{version++;gateMap.open(control);};
     choose.addEventListener('click',openMap);
     document.getElementById(prefix+'change-gate').addEventListener('click',()=>{
-      gateMap.closeFor(control);control.reset();input.focus();
+      gateMap.closeFor(control);control.reset();control.openGoogle();
     });
     async function resolve(value,requestVersion,intent){
       try{
@@ -477,7 +493,8 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       emergencyContactPhone:field(data,'emergencyContactPhone'),
       ...dogCare(data),
       pickupDropoffRequested:needsTransport,
-      termsAccepted:data.get('termsAccepted')==='on'
+      termsAccepted:data.get('termsAccepted')==='on',
+      ...(data.get('whatsappServiceOptIn')==='on'?{whatsappServiceOptIn:true}:{})
     };
     const booking={
       source:'website',externalResponseId:requestId,
@@ -510,8 +527,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   const mobileTicket=$('[data-mobile-ticket]');
   const formView=$('[data-form-view]');
   const complete=$('#complete');
-  const plaque=$('[data-plaque]',complete);
-  mountPlaqueLighting(plaque);
+  let receiptStage=$('.plq-stage',complete);
+  const expandedStage=receiptStage;
+  const approvedStage=$('#approved-receipt-plaque').content.firstElementChild.cloneNode(true);
+  for(const stage of [expandedStage,approvedStage])mountPlaqueLighting($('[data-plaque]',stage));
   const sendLabel=$('[data-send-l]',submit);
   const dateFormat=new Intl.DateTimeFormat('en-GB',{
     weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
@@ -840,7 +859,13 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   });
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
-  function showConfirmation(booking,reference,s,transport){
+  function showConfirmation(booking,s,transport){
+    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
+    const useApproved=names.length===1&&Array.from(names[0]).length<=10;
+    const nextStage=useApproved?approvedStage:expandedStage;
+    if(receiptStage!==nextStage){receiptStage.replaceWith(nextStage);receiptStage=nextStage;}
+    complete.classList.toggle('receipt-approved',useApproved);
+    const plaque=$('[data-plaque]',receiptStage);
     const space=!extraDogs.length&&s.space==='no'?'Standard':s.spaceSummary;
     const receipt={
       '[data-d-r1]':dateFormat.format(s.start).replaceAll(',','')+' – '+dateFormat.format(s.end).replaceAll(',','')
@@ -854,10 +879,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       '[data-d-days]':billedDays(s.days)
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
-    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
     plaque.classList.toggle('pq-multiple',names.length>1);
-    plaque.classList.toggle('pq-compact',names.length===1&&Array.from(names[0]).length<=30);
-    $('[data-np-name]',plaque).replaceChildren(...names.map(name=>{
+    plaque.classList.toggle('pq-compact',!useApproved&&names.length===1&&Array.from(names[0]).length<=30);
+    const engravingSlot=$('[data-np-name]',plaque);
+    if(useApproved)engravingSlot.textContent=names[0].toLocaleUpperCase();
+    else engravingSlot.replaceChildren(...names.map(name=>{
       const engraving=document.createElement('span');
       engraving.className='np-n';
       engraving.textContent=name.toLocaleUpperCase();
@@ -868,6 +894,17 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     document.body.classList.add('sent');
     complete.focus({preventScroll:true});
     complete.scrollIntoView({block:'start'});
+    if(useApproved){
+      const plate=engravingSlot.parentElement;
+      const fit=()=>{
+        let size=6.1;
+        const setSize=()=>engravingSlot.style.setProperty('--nf',size.toFixed(2)+'em');
+        setSize();
+        while(plate.scrollWidth>plate.clientWidth+1&&size>3){size-=.1;setSize();}
+      };
+      fit();
+      document.fonts.ready.then(fit);
+    }
   }
 
   $('[data-restart]',complete).addEventListener('click',()=>{
@@ -924,7 +961,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       });
       const body=await response.json();
       if(!response.ok)throw new Error(body?.error||'The request could not be sent.');
-      showConfirmation(booking,body.reference||'',submittedStay,submittedTransport);
+      showConfirmation(booking,submittedStay,submittedTransport);
     }catch(error){
       const outcomeUnknown=error instanceof TypeError||error instanceof SyntaxError;
       showMessage(outcomeUnknown
@@ -978,9 +1015,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
   async function checkBookingAvailability(){
     retrySecurity.disabled=true;
+    availability.textContent='Checking online booking availability…';
     let config;
     try{
-      const response=await fetch('/api/book/config',{credentials:'omit',cache:'no-store'});
+      const response=await fetch('/api/book/config',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});
       if(!response.ok)throw new Error('Booking config unavailable');
       config=await response.json();
     }catch{
@@ -988,6 +1026,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       return;
     }
     if(config?.enabled===false){
+      challenge=null;
+      submit.disabled=true;
+      submit.setAttribute('aria-describedby','preview');
+      turnstile.hidden=true;
+      preview.hidden=false;
       availability.textContent='Online requests are currently unavailable.';
       retrySecurity.hidden=true;
       return;

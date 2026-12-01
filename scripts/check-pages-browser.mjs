@@ -57,7 +57,8 @@ for (const [engine, device] of [[webkit, 'iPhone 13'], [chromium, 'Pixel 7']]) {
     await confirmExactPin(page, '33.580000, 73.020000', 'dropoff-');
     await fillBookingCareAndContact(page);
     assert.equal(await page.locator('#submit').isDisabled(), true);
-    assert.equal(await page.locator('[name="whatsappServiceOptIn"]').count(), 0);
+    assert.equal(await page.locator('[data-booking-availability]').textContent(), 'Online requests are currently unavailable.');
+    assert.equal(await page.locator('[name="whatsappServiceOptIn"]').isChecked(), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     const exact = await page.evaluate(async () => {

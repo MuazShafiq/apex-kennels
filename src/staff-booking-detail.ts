@@ -309,7 +309,7 @@ function nextDetailAction(b:StaffBookingDetail,action:StayAction|undefined,saved
 
 const detailStyles=`
 *{box-sizing:border-box}body{margin:0;font-size:15px;line-height:1.5}
-.wrap{max-width:1480px;margin:22px auto 40px;padding:0 clamp(16px,3vw,48px)}
+.wrap{max-width:1600px;margin:clamp(18px,2.2vw,32px) auto 40px;padding:0 clamp(16px,2.2vw,32px)}
 .detail-sr,.wrap .status-panel:has(.stay-actions.enhanced) .stay-actions h3{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .wrap a{text-underline-offset:3px}
 .wrap .panel{margin:0;padding:clamp(16px,2vw,24px);border:1px solid #d4e1eb;border-radius:18px;min-width:0}
@@ -331,7 +331,7 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 .detail-crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .detail-crumb span{color:#584a53}
 .detail-siblings{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
-.detail-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);align-items:stretch;gap:16px}
+.detail-hero{display:grid;grid-template-columns:minmax(0,1fr) 380px;align-items:stretch;gap:18px}
 .booking-plaque{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-width:0;min-height:250px;padding:clamp(20px,3vw,34px);border-radius:20px;color:#eef7ff;background:#120709 url(/site/v106/raven-plaque-texture.webp) center/cover;background-blend-mode:screen}
 .booking-plaque::before{content:"";position:absolute;left:calc(50% - 22px);top:10px;width:44px;height:7px;border-radius:5px;background:#eef6fa;box-shadow:inset 0 1px 3px #12070988,0 1px #fff2}
 .booking-plaque::after{content:"";position:absolute;bottom:0;left:24px;width:54px;height:3px;background:#fd6e6e}
@@ -404,9 +404,10 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 .overview-panels .fine{grid-column:1/-1;margin:0}
 .transport-panels .fine{margin:0}.transport-panels .actions{margin-top:0}
 .mobile-action{display:none}
-@media(max-width:899px){.detail-hero{grid-template-columns:1fr}.stay-actions{width:100%}.stay-actions.enhanced>div>button{flex:1}}
+@media(max-width:1239px){.detail-hero{grid-template-columns:1fr}}
+@media(max-width:899px){.stay-actions{width:100%}.stay-actions.enhanced>div>button{flex:1}}
 @media(max-width:640px){
-  .wrap{margin-top:15px;padding-bottom:100px}
+  .wrap{margin-top:18px;padding-bottom:100px}
   .detail-nav{margin-bottom:12px}
   .detail-grid,.overview-panels{grid-template-columns:1fr}
   .booking-plaque{min-height:0;gap:14px;padding:22px 18px 18px}

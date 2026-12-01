@@ -39,7 +39,7 @@ const persist=async(db,booking)=>{
   assert.equal(db,env.DATABASE_URL);
   assert.equal(booking.source,'website');
   assert(booking.customerName.startsWith('APEX CANARY'));
-  assert(booking.petName.startsWith('APEX SYNTHETIC CANARY'));
+  assert(booking.petName.startsWith('APEX SYNTHETIC CANARY')||booking.petName==='Bruno');
   saved.push(booking);
   return {bookingId:'a123e456-789b-4123-a456-426614174001',
     created:true,status:'requested'};
@@ -176,6 +176,9 @@ try{
     await fallback.page.close();
   }
   const receipt=await newPage();
+  await receipt.page.locator('[data-step-h="2"]').click();
+  await receipt.page.locator('[name="petName"]').fill('Bruno');
+  await receipt.page.locator('[data-next="2"]').click();
   await receipt.page.locator('#transport-none').check();
   const releaseResponse=Promise.withResolvers();
   await receipt.page.route('**/api/book',async route=>{
@@ -195,10 +198,38 @@ try{
   await receipt.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(await receipt.page.locator('[data-d-days]').textContent(),'3 billed days');
   assert.equal(await receipt.page.locator('[data-d-r4]').textContent(),'Rs 7,500');
+  const approvedPlaque=receipt.page.locator('#complete.receipt-approved [data-plaque]');
+  assert.equal(await approvedPlaque.locator('[data-np-name]').textContent(),'BRUNO');
+  for(const width of [320,390,1440]){
+    await receipt.page.setViewportSize({width,height:900});
+    const fits=await approvedPlaque.evaluate(el=>{
+      const stage=el.closest('.plq-stage').getBoundingClientRect();
+      const plaque=el.getBoundingClientRect();
+      return plaque.left>=stage.left-1&&plaque.right<=stage.right+1;
+    });
+    assert(fits,'Approved confirmation plaque must fit the stage at '+width+'px');
+  }
   assert.equal(saved.at(-1).endDate,futureBookingDate(12));
   await receipt.page.close();
   saved.length=0;
   challengeChecks=0;
+  const availabilityRetry=await browser.newPage();
+  let availabilityAttempts=0;
+  await availabilityRetry.route('**/api/book/config',route=>++availabilityAttempts===1
+    ?route.fulfill({status:503,json:{error:'Test service failure'}})
+    :route.fulfill({json:{enabled:false}}));
+  await availabilityRetry.goto(origin+'/book');
+  const status=availabilityRetry.locator('[data-booking-availability]');
+  await status.filter({hasText:'Could not check booking availability'}).waitFor({state:'attached'});
+  await fillBookingThroughDog(availabilityRetry);
+  await availabilityRetry.locator('#transport-none').check();
+  await fillBookingCareAndContact(availabilityRetry);
+  await availabilityRetry.getByRole('button',{name:'Retry booking check'}).click();
+  await status.filter({hasText:'Online requests are currently unavailable'}).waitFor();
+  assert(await availabilityRetry.locator('#submit').isDisabled());
+  assert.equal(await availabilityRetry.locator('[name="customerName"]').inputValue(),'APEX CANARY BROWSER TEST');
+  await availabilityRetry.close();
+
   const securityRetry=await browser.newPage();
   let scriptAttempts=0;
   await securityRetry.route('https://challenges.cloudflare.com/**',route=>{
@@ -330,7 +361,7 @@ try{
   await first.page.locator('[data-step-h="2"]').click();
   await secondDogName.fill(longName);
   await first.page.locator('[data-step-h="5"]').click();
-  assert.equal(await first.page.locator('[name="whatsappServiceOptIn"]').count(),0);
+  assert.equal(await first.page.locator('[name="whatsappServiceOptIn"]').isChecked(),false);
   await first.page.locator('#submit').click();
   await first.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(await first.page.evaluate(()=>document.activeElement.id),'complete');
@@ -371,11 +402,14 @@ try{
   await second.page.setViewportSize({width:390,height:844});
   await second.page.locator('[data-next="2"]').click();
   await second.page.locator('#transport-none').check();
-  await submitRequest(second.page);
+  await fillBookingCareAndContact(second.page);
+  await second.page.locator('[name="whatsappServiceOptIn"]').check();
+  await second.page.locator('#submit').click();
   await second.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(saved.length,2);
   assert.equal(saved[1].transportLocation,undefined);
   assert.equal(saved[1].details.pickupDropoffRequested,false);
+  assert.equal(saved[1].details.whatsappServiceOptIn,true);
   await checkPlaque(second.page,[longSingleName.toUpperCase()]);
   assert.deepEqual(second.errors,[]);
   await second.page.close();
@@ -501,6 +535,7 @@ try{
   await fallback.page.locator('[data-next="3"]').click();
   assert.equal(saved.length,6,'Exact pasted pin still requires explicit gate confirmation');
   await fallback.page.locator('#confirm-gate').click();
+  await fallback.page.locator('#change-gate').click();
   await pastePin(pinField,'https://www.google.com/maps/@33.7,73.08,16z');
   await waitForBrowser(fallback.page,()=>/exact gate pin/.test(document.querySelector('#coordinate-status').textContent));
   assert.equal(await fallback.page.locator('#selected-location-link').isVisible(),false);

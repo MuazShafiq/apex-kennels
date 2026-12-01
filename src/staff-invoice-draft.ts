@@ -251,10 +251,44 @@ function quoteRows(quote:Quote,preview:boolean):string{
 export type EstimateInvoiceReadiness={
   access:'disabled'|'owner-only'|'owner';
   approved?:{id:string;status:'approved'|'issued';number:string;quote:Quote;packageChoice:StaffPackageChoice;
-    delivery?:DeliveryState|'not-recorded'|'unavailable'};
+    delivery?:DeliveryState|'not-recorded'|'unavailable';issuedAt?:string;deliveryUpdatedAt?:string;providerAccepted?:boolean};
   paymentReady?:boolean;
   transportFresh?:boolean;
 };
+
+function estimatePdfPreview(title:string,url:string):string{
+  return '<div class="estimate-pdf-preview" data-invoice-pdf="'+esc(url)+'">'
+    +'<canvas hidden role="img" aria-label="'+esc(title)+', first page"></canvas>'
+    +'<p data-pdf-status aria-live="polite">Open the PDF to view all pages.</p></div>';
+}
+
+const deliveryDate=new Intl.DateTimeFormat('en-GB',{
+  day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Karachi',
+});
+function invoiceTime(value?:string):string{
+  if(!value)return '';
+  const at=new Date(value);
+  return Number.isFinite(at.getTime())?'<time datetime="'+esc(at.toISOString())+'">'+esc(deliveryDate.format(at))+'</time>':'';
+}
+
+function invoiceDeliveryTimeline(invoice:NonNullable<EstimateInvoiceReadiness['approved']>,label:string):string{
+  const state=invoice.delivery;
+  const accepted=state==='provider_accepted'||state==='delivered'||invoice.providerAccepted;
+  const done=state==='delivered';
+  const failed=state==='failed';
+  const step=(text:string,tone:'done'|'failed'|'waiting',note?:string)=>'<li data-tone="'+tone+'"><span class="delivery-dot" aria-hidden="true">'
+    +(tone==='done'?'✓':tone==='failed'?'×':'')+'</span><span><strong>'+text+'</strong>'+ (note??'')+'</span></li>';
+  const acceptedLabel=accepted?'':failed?'<small>Acceptance not recorded</small>':'<small>Awaiting acceptance</small>';
+  const deliveryLabel=done?'':state==='provider_accepted'?'<small>Awaiting delivery confirmation</small>'
+    :label?'<small>'+esc(label)+'</small>':'';
+  const html='<p class="issued-meta"><strong>No. '+esc(invoice.number)+'</strong><span>'+pkr(invoice.quote.totalPkr)+'</span></p>'
+    +'<ol class="delivery-timeline">'+step('Issued','done',invoiceTime(invoice.issuedAt))
+    +step('Accepted by WhatsApp',accepted?'done':failed?'failed':'waiting',
+      acceptedLabel+(state==='provider_accepted'?invoiceTime(invoice.deliveryUpdatedAt):''))
+    +step('Delivered',done?'done':failed?'failed':'waiting',deliveryLabel+
+      (done||failed?invoiceTime(invoice.deliveryUpdatedAt):''))+'</ol>';
+  return html+(failed?'<p class="delivery-note">The invoice is still issued. Open it to review delivery options.</p>':'');
+}
 
 export const staffEstimateStyles=`
 .estimate-pane{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;align-items:start}
@@ -284,6 +318,10 @@ export const staffEstimateStyles=`
 .estimate-copy strong{color:#120709;font-size:17px}
 .estimate-copy-current{display:grid;gap:8px;padding:16px;background:#fff;border:1px solid #d4e1eb;border-radius:14px}
 .estimate-copy-current p{margin:0}
+.estimate-pdf-preview{overflow:hidden;border-radius:6px;background:#fff;box-shadow:0 1px 2px #1207092e,0 18px 34px -22px #1207098c}
+.estimate-pdf-preview canvas:not([hidden]){display:block;width:100%;height:auto}
+.estimate-pdf-preview [data-pdf-status]{margin:0;padding:18px;text-align:center;color:#584a53}
+.estimate-pdf-preview+.estimate-copy-current{margin-top:12px}
 .estimate-notes{margin-top:12px;font-size:13.5px;color:#41373b}
 .estimate-notes summary{cursor:pointer;font-weight:700}
 .estimate-notes ul{padding-left:20px}
@@ -292,6 +330,21 @@ export const staffEstimateStyles=`
 .estimate-pane .estimate-invoice li{display:flex;align-items:baseline;gap:9px;padding-block:3px}
 .estimate-invoice li::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;border:1.5px solid #a9bac4}
 .estimate-invoice li[data-done]::before{background:#286146;border-color:#286146}
+.estimate-invoice .issued-meta{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 12px}
+.estimate-invoice .issued-meta strong{font-size:17px}
+.estimate-invoice .delivery-timeline{display:grid;gap:10px;list-style:none;margin:0 0 14px;padding:0}
+.estimate-invoice .delivery-timeline li{align-items:flex-start;gap:10px;padding:0}
+.estimate-invoice .delivery-timeline li::before{display:none}
+.delivery-timeline .delivery-dot{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid #b9cad4;font-size:14px;font-weight:800;line-height:1}
+.delivery-timeline [data-tone=done] .delivery-dot{color:#fff;background:#216846;border-color:#216846}
+.delivery-timeline [data-tone=failed] .delivery-dot{color:#fff;background:#9e122b;border-color:#9e122b}
+.delivery-timeline small,.delivery-timeline time{font-size:12.5px;color:#584a53;margin-left:6px}
+.estimate-invoice .delivery-note{padding:12px 14px;border-radius:12px;background:#fbe3e7;color:#88132a}
+.estimate-invoice .chip.delivery-failed{background:#fbe3e7;color:#88132a}
+.estimate-invoice h2{justify-content:space-between}
+.estimate-invoice .invoice-secondary{color:#120709;background:#fff;border:1px solid #d4e1eb}
+.estimate-invoice .invoice-secondary:first-child{border-color:#120709}
+@media(max-width:640px){body:has(#estimate:not([hidden]) .estimate-issued-mobile) main>.mobile-action{display:none}}
 @media(max-width:899px){.estimate-pane{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:420px){.estimate-pane table{font-size:12px}.estimate-pane :is(td,th){padding:6px 3px}}
 `;
@@ -342,7 +395,8 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
     ?'<a class="action" data-detail-jump href="#transport">'+(saved?'Review transport to update pricing':'Review transport before saving')+'</a>'
     :review.draft&&saveAvailable(source)&&!options.useSaved&&saved!==undefined
       ?renderSaveEstimate(review,saved?.revision??0,currentVersion,{lane:options.lane}):'';
-  const reviewCopy=saved?'<div class="estimate-copy-current"><p><strong>Saved revision '+saved.revision+'</strong> · '+pkr(saved.snapshot.quote.totalPkr)+'</p>'
+  const reviewPdf='/staff/draft/saved.pdf?id='+bookingId;
+  const reviewCopy=saved?estimatePdfPreview('Review copy PDF',reviewPdf)+'<div class="estimate-copy-current"><p><strong>Saved revision '+saved.revision+'</strong> · '+pkr(saved.snapshot.quote.totalPkr)+'</p>'
     +'<p>Saved '+(savedVersion===undefined?'before versioned rate cards':'on rate card '+savedVersion)
     +(currentVersion!==undefined?'. Updating uses rate card '+currentVersion:'')+'.</p>'
     +'<div class="estimate-cta"><a class="action" href="/staff/draft/saved.pdf?id='+bookingId+'">Open review copy</a>'
@@ -363,11 +417,13 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
       unavailable:'Delivery status unavailable'} satisfies Record<NonNullable<typeof approved.delivery>,string>)[approved.delivery];
   const frozenNote=approved?'<p class="estimate-frozen">Invoice '+esc(approved.number)+' is '+approved.status
     +'. Its amounts are frozen.</p>':'';
+  const issuedPdf=approved?'/staff/invoices/pdf?id='+encodeURIComponent(approved.id):'';
   const issued=approved?.status==='issued'
-    ?'<div class="estimate-copy-current"><strong>Invoice '+esc(approved.number)+'</strong><span>'+pkr(approved.quote.totalPkr)+'</span>'
-      +'<div class="estimate-cta"><a class="action" href="'+invoiceHref+'">Open invoice</a>'
-      +'<a href="/staff/invoices/pdf?id='+encodeURIComponent(approved.id)+'">Download PDF</a></div></div>'
-    :reviewCopy+preview;
+    ?estimatePdfPreview('Issued invoice PDF',issuedPdf):reviewCopy+preview;
+  const issuedActions='<div class="estimate-cta"><a class="action invoice-secondary" href="'+invoiceHref+'">Open invoice</a>'
+    +'<a class="action invoice-secondary" href="'+issuedPdf+'">Download PDF</a></div>';
+  const issuedMobile='<div class="mobile-action estimate-issued-mobile"><p>'+esc(deliveryLabel||'Issued')+'</p>'
+    +'<a class="action" href="'+invoiceHref+'">Review invoice status</a></div>';
   return '<div class="estimate-pane" id="estimate"><section class="panel" aria-labelledby="estimate-heading">'
     +'<h2 id="estimate-heading">Estimate <span class="chip">'+(source.synthetic?'TEST RECORD':saved?'Saved revision '+saved.revision:
       saved===null?'Not saved':'Saved status unavailable')+'</span></h2>'
@@ -376,12 +432,11 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
       +issueNotes.map(issue=>'<li>'+esc(issue)+'</li>').join('')+'</ul></details>':'')
     +'</section><section class="estimate-review" aria-labelledby="estimate-copy-heading"><h2 class="estimate-copy-label" id="estimate-copy-heading">'
     +(approved?.status==='issued'?'Invoice '+esc(approved.number):'Review copy')+'</h2>'
-    +issued+'<section class="estimate-invoice" aria-labelledby="estimate-invoice-heading">'
-    +'<h2 id="estimate-invoice-heading">Invoice <span class="chip">'
+    +issued+(saved?'<script type="module" src="/site/staff-invoice-preview.js"></script>':'')
+    +'<section class="estimate-invoice" aria-labelledby="estimate-invoice-heading">'
+    +'<h2 id="estimate-invoice-heading">Invoice <span class="chip'+(approved?.delivery==='failed'?' delivery-failed':'')+'">'
     +(approved?.status==='issued'?deliveryLabel||'Issued':approved?'Approved':invoice.access==='disabled'?'Approval off':'Owner review')+'</span></h2>'
-    +(approved?.status==='issued'?'<ul><li data-done>Issued</li>'
-      +(deliveryLabel?'<li'+(approved.delivery==='delivered'||approved.delivery==='provider_accepted'?' data-done':'')+'>'+deliveryLabel+'</li>':'')
-      +'</ul><a class="action" href="'+invoiceHref+'">Review invoice status</a>':'<ul><li'+(source.status==='approved'?' data-done':'')+'>Stay '+(source.status==='approved'?'approved':'needs approval')+'</li><li'
+    +(approved?.status==='issued'?invoiceDeliveryTimeline(approved,deliveryLabel)+issuedActions+issuedMobile:'<ul><li'+(source.status==='approved'?' data-done':'')+'>Stay '+(source.status==='approved'?'approved':'needs approval')+'</li><li'
     +(saved?' data-done':'')+'>'
     +(saved?'Estimate saved':saved===null?'Save the estimate':'Saved estimate status unavailable')+'</li>'
     +(source.transportRequested===true&&invoice.transportFresh!==undefined

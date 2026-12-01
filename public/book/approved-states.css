@@ -41,7 +41,7 @@
 .bk .cand .co{overflow-wrap:anywhere}
 .bk .gate .methods .m-map[hidden]{display:none}
 
-.bk .cand .m-map.tl{min-width:0;width:auto;padding:0;background:none;box-shadow:none;color:inherit;border-radius:2px}
+.bk .cand .m-map.tl{min-width:0;width:auto;padding:0;background:none;box-shadow:none;color:inherit;border-radius:2px;font-size:14px;font-weight:700}
 .bk .cand .m-map.tl .ico{display:none}
 .bk .cand.ok .gate-card-copy .chk-t{margin-bottom:0}
 
@@ -86,7 +86,7 @@
 /* confirmation stage: the homepage camera-cage environment, so the plaque's glow and input are identical */
 .bk .receipt-approved .plq-stage{position:relative;overflow:hidden;padding:clamp(36px,4cqw,56px) clamp(16px,3cqw,40px);border-radius:24px;background:#0E0809;color:#EEF6FA}
 .bk .receipt-approved .plq-stage::before{content:"";position:absolute;left:50%;top:44%;width:140%;aspect-ratio:1;transform:translate(-50%,-50%);background:url(/site/v106/poppy-light.webp) 50% 50%/cover;mix-blend-mode:screen;opacity:.42;-webkit-mask-image:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.45) 45%,transparent 80%);mask-image:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.45) 45%,transparent 80%);pointer-events:none}
-.bk .receipt-approved .plq-stage .plq-fig{position:relative}
+.bk .receipt-approved .plq-stage .plq-fig{position:relative;margin-block:1em}
 .bk .receipt-approved .plq-stage{container:ps / inline-size}
 @container ps (max-width:640px){.bk .receipt-approved .plq-stage .pq-tilt{zoom:.86}}
 @container ps (max-width:560px){.bk .receipt-approved .plq-stage .pq-tilt{zoom:.74}}

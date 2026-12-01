@@ -203,3 +203,83 @@ if (detailTabs) {
     }
   }
 }
+
+const stayDecisions = document.getElementById('stay-decisions');
+if (stayDecisions && typeof HTMLDialogElement.prototype.showModal === 'function') {
+  for (const form of stayDecisions.querySelectorAll('form[data-stay-confirm]')) {
+    const decline = form.dataset.stayConfirm === 'decline';
+    const submit = form.querySelector('button[type=submit]');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'stay-confirm';
+    const title = document.createElement('h2');
+    title.id = 'stay-confirm-' + form.dataset.stayConfirm;
+    title.textContent = decline ? 'Decline this stay?' : 'Approve this stay?';
+    dialog.setAttribute('aria-labelledby', title.id);
+
+    const note = document.createElement('p');
+    note.textContent = decline
+      ? 'Record why the stay is being declined.'
+      : 'This approves the stay only. The invoice is approved separately, and the owner isn’t messaged.';
+    const trigger = document.createElement('button');
+    trigger.className = submit.className;
+    trigger.type = 'button';
+    trigger.textContent = decline ? 'Decline' : submit.textContent;
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.addEventListener('click', () => dialog.showModal());
+
+    const cancel = document.createElement('button');
+    cancel.className = 'action stay-confirm-cancel';
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => trigger.focus());
+    const buttons = document.createElement('div');
+    buttons.className = 'stay-confirm-buttons';
+    buttons.append(cancel, submit);
+    form.append(buttons);
+    form.replaceWith(trigger);
+    dialog.append(title, note, form);
+    stayDecisions.append(dialog);
+  }
+  stayDecisions.classList.add('enhanced');
+}
+
+for (const form of document.querySelectorAll('[data-transport-review]')) {
+  const fields = form.elements;
+  const submit = form.querySelector('button[type=submit]');
+  const hint = form.querySelector('[data-transport-hint]');
+  const dropoffFields = form.querySelector('[data-dropoff-fields]');
+  const dropoffCard = form.querySelector('[data-dropoff-card]');
+  const dropoffCheck = form.querySelector('[data-dropoff-check]');
+  const primaryCheck = form.querySelector('[data-primary-gate-check]');
+  const coordinateOptions = form.querySelector('.gate-options');
+
+  function updateTransport() {
+    const service = fields.visit.value;
+    const both = service === 'both';
+    const separate = both && Boolean(fields.dropoffLatitude.value || fields.dropoffLongitude.value);
+    dropoffFields.hidden = fields.dropoffLatitude.disabled = fields.dropoffLongitude.disabled = !both;
+    if (dropoffCard) dropoffCard.hidden = !separate;
+    dropoffCheck.hidden = fields.dropoffConfirmed.disabled = !separate;
+    primaryCheck.textContent = 'I verified the ' + (service === 'dropoff' ? 'drop-off' : service ? 'pickup' : 'customer') + ' gate and vehicle access';
+    const missing = [...form.querySelectorAll('input[type=checkbox]:enabled')].filter(box => !box.checked).length;
+    submit.disabled = !service || missing > 0;
+    hint.textContent = !service ? 'Choose the requested service.'
+      : missing ? 'Tick all checks first (' + missing + ' left).' : 'Gates and road access checked.';
+  }
+
+  form.addEventListener('input', event => {
+    if (event.target.name === 'latitude' || event.target.name === 'longitude' || event.target.name === 'visit')
+      fields.customerConfirmed.checked = false;
+    if (['dropoffLatitude', 'dropoffLongitude', 'visit'].includes(event.target.name))
+      fields.dropoffConfirmed.checked = false;
+    updateTransport();
+  });
+  form.addEventListener('invalid', event => {
+    if (!coordinateOptions.contains(event.target)) return;
+    coordinateOptions.open = true;
+    if (dropoffFields.contains(event.target)) dropoffFields.open = true;
+  }, true);
+  form.classList.add('transport-ready');
+  updateTransport();
+}

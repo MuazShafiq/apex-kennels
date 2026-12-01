@@ -26,7 +26,7 @@ const detail={
   createdAt:'2026-11-10T00:00:00Z',startDate:demoSource.startDate,endDate:demoSource.endDate,
   email:null,phone:'0000000000',accommodationType:null,isSynthetic:true,hasFormDetails:true,
   pets:[{name:'APEX SYNTHETIC CANARY PET',breed:'Synthetic'}],
-  transportLocation:demoSource.transportLocation,
+  transportLocation:{...demoSource.transportLocation,dropoffLatitude:33.712530,dropoffLongitude:73.061420},
   ownerAddress:'Synthetic location',pickupDropoffRequested:true,cameraCageRequested:false,
   emergencyContactPhone:'0000000000',petGender:null,petAgeDescription:null,
   vaccinationStatus:null,distemperHistory:null,veterinarianPhone:null,
@@ -218,6 +218,30 @@ try{
      assert(!(await page.locator('#overview').isVisible())&&await page.locator('#transport').isVisible(),name+' detail tab panel visibility');
      assert(await page.locator('#transport form').getAttribute('action')==='/staff/booking?id='+detail.id+'&tab=transport',name+' Transport left protected detail');
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' embedded transport overlaps viewport');
+     if(name==='iphone'){
+       const form=page.locator('[data-transport-review]');
+       const calculate=form.getByRole('button',{name:'Calculate transport'});
+       assert(await form.getByText('Separate drop-off pin from the booking').isVisible(),'Missing recorded drop-off pin');
+       assert(await calculate.isDisabled(),'Unchecked gates allowed calculation');
+       const approvals=page.getByRole('button',{name:'Approve stay',exact:true});
+       await approvals.click();
+       const approval=page.getByRole('dialog',{name:'Approve this stay?'});
+       assert(await approval.getByRole('checkbox').evaluate(el=>el.required&&!el.checked),'Vaccination attestation missing');
+       await approval.getByRole('button',{name:'Cancel'}).click();
+       await page.waitForFunction(()=>document.activeElement?.textContent==='Approve stay');
+       await page.getByRole('button',{name:'Decline',exact:true}).click();
+       assert(await page.getByRole('dialog',{name:'Decline this stay?'}).getByLabel('Decline reason')
+         .evaluate(el=>el.required),'Decline reason missing');
+       await page.keyboard.press('Escape');
+       for(const check of await form.getByRole('checkbox').all())await check.check();
+       assert(await calculate.isEnabled(),'Verified gates did not allow calculation');
+       await form.getByRole('radio',{name:'Pickup',exact:true}).check();
+       const values=await form.evaluate(el=>Object.fromEntries(new FormData(el)));
+       assert(values.visit==='pickup'&&!values.dropoffLatitude&&!values.dropoffConfirmed&&!values.customerConfirmed,
+         'Inactive drop-off fields or old attestation sent');
+       assert(await calculate.isDisabled(),'Changing service retained the attestation');
+       await transport.focus();
+     }
      await transport.press('ArrowRight');
      assert(await estimate.getAttribute('aria-selected')==='true',name+' keyboard did not select Estimate');
      assert(new URL(page.url()).searchParams.get('tab')==='estimate',name+' query link did not keep the active tab');

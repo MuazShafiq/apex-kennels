@@ -46,12 +46,17 @@ export type StaffDraftReview={
 /** Use the booking detail's existing read for the initial estimate pane. */
 export function staffInvoiceSourceFromDetail(booking:StaffBookingDetail):StaffInvoiceSource{
   const pets=[...booking.pets].sort((a,b)=>a.name.localeCompare(b.name));
+  const location=booking.transportLocation;
+  const service=location?.service;
+  const transportLocation:StaffInvoiceSource['transportLocation']=location&&(service==='pickup'||service==='dropoff'||service==='both')
+    ? {...location,service}:null;
   return {
     bookingId:booking.id,customerName:booking.customerName,petNames:pets.map(pet=>pet.name).join(', '),
     petCount:pets.length,
     cameraPetCount:pets.filter(pet=>pet.care_details?.cameraCageRequested??booking.cameraCageRequested).length,
     startDate:booking.startDate,endDate:booking.endDate,status:booking.status,
-    cameraCageRequested:booking.cameraCageRequested,transportRequested:booking.pickupDropoffRequested,synthetic:booking.isSynthetic,
+    cameraCageRequested:booking.cameraCageRequested,transportRequested:booking.pickupDropoffRequested,
+    transportLocation,synthetic:booking.isSynthetic,
   };
 }
 

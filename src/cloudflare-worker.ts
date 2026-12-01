@@ -265,6 +265,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
     const showTools=env.APEX_RATE_CARDS_ENABLED==='true';
     let savedEstimate:SavedReview|null|undefined,currentRateVersion:number|undefined,estimatePane:string|undefined;
     let transportPane=transportResult?.markup;
+    let estimatePreview:NonNullable<StaffDraftReview['draft']>['quote']|undefined;
     if(env.APEX_STAFF_DRAFTS_ENABLED==='true'){
       const [estimate,rates]=await Promise.allSettled([
         (staff.loadReview??loadSavedReview)(databaseUrl,id),
@@ -301,6 +302,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
             ?prepareStaffDraftReview(source,selection,rates.value)
             :{booking:source,packageChoice:savedEstimate!.snapshot.packageChoice,draft:null,
               issues:['Current rate card unavailable.'],previewOnly:true,canSend:false,canApprove:false};
+          if(savedEstimate===null)estimatePreview=review.draft?.quote;
           estimatePane=renderStaffEstimatePane(review,{saved:savedEstimate,currentVersion:currentRateVersion,useSaved,lane,invoice});
           if(!transportPane&&source.transportRequested===true&&rates.status==='fulfilled'&&estimate.status==='fulfilled'){
             transportPane=renderStaffTransportFormPane(source,review.packageChoice,savedEstimate?.revision??0,
@@ -309,7 +311,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
         }catch{/* Older booking data must remain visible even when it cannot be priced. */}
       }
     }
-    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,currentRateVersion,estimatePane,transportPane}),
+    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,estimatePreview,currentRateVersion,estimatePane,transportPane}),
       transportResult?.status??200);
   }catch{return json({error:'Internal server error'},500);}
 }

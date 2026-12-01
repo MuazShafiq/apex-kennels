@@ -209,7 +209,7 @@ try{
    }
    if(label==='detail'){
      const engraving=page.locator('.physical-nameplate h1');
-     assert.equal(await engraving.textContent(),detail.pets.map(pet=>pet.name).join(' · '));
+     assert(await engraving.textContent()===detail.pets.map(pet=>pet.name).join(' · '),name+' missing pet names from the engraving');
      assert(await engraving.evaluate(el=>getComputedStyle(el).fontSize==='20px' && el.scrollWidth<=el.clientWidth),
        name+' long multi-dog engraving exceeds the readable nameplate');
      const overview=page.getByRole('tab',{name:'Overview'});

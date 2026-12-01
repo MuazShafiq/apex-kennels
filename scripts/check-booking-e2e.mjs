@@ -89,14 +89,16 @@ async function checkPlaque(page,names){
     const plaqueBounds=await plaque.boundingBox();
     assert.ok(plaqueBounds.x>=0&&plaqueBounds.x+plaqueBounds.width<=width);
     const date=await plaque.locator('[data-np-date]').textContent();
-    assert.equal(date,await page.locator('#complete [data-d-r1]').textContent());
-    assert.ok(date.includes(' → '));
+    const receiptDates=await page.locator('#complete [data-d-r1]').textContent();
+    assert.match(date,/^\d{1,2} [A-Z]{3} – \d{1,2} [A-Z]{3}$/);
+    assert.match(receiptDates,/ · \d+ billed days?$/);
     const fits=await plaque.locator('.np').evaluate(plate=>{
       const bounds=plate.getBoundingClientRect();
       const nodes=[...plate.querySelectorAll('.np-n,.np-d')];
       return nodes.every(node=>{
         const name=node.classList.contains('np-n');
-        if(parseFloat(getComputedStyle(node).fontSize)<(name?24:13))return false;
+        const compact=plate.closest('.pq-compact');
+        if(parseFloat(getComputedStyle(node).fontSize)<(compact?(name?14:8):(name?24:13)))return false;
         const range=document.createRange();
         range.selectNodeContents(node);
         const rects=[...range.getClientRects()];
@@ -162,6 +164,7 @@ try{
     assert.equal(summarySize.width,320);
     assert(await fallback.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),'Unavailable rate must fit small summary');
     await fallback.page.locator('[data-sum-close]').click();
+  await fallback.page.locator('#mobile-summary').waitFor({state:'hidden'});
     await fallback.page.locator('#transport-none').check();
     await submitRequest(fallback.page);
     await fallback.page.locator('#complete').waitFor({state:'visible'});
@@ -276,6 +279,7 @@ try{
   assert.equal(await first.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   const headingHeight=(await mobileHeading.boundingBox()).height;
   await first.page.locator('[data-sum-close]').click();
+  await first.page.locator('#mobile-summary').waitFor({state:'hidden'});
   const secondDogName=dog.locator('[name="dog2-petName"]');
   const longName='SyntheticDogWithAnUnbrokenNameLongEnoughToWrap';
   await secondDogName.fill(longName);
@@ -284,6 +288,7 @@ try{
   assert.ok((await mobileHeading.boundingBox()).height>headingHeight);
   assert.equal(await mobileHeading.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await first.page.locator('[data-sum-close]').click();
+  await first.page.locator('#mobile-summary').waitFor({state:'hidden'});
   await secondDogName.fill('Synthetic Dog Two');
   await first.page.setViewportSize({width:1440,height:900});
   const desktopHeading=first.page.locator('[data-side] [data-tk-name]');
@@ -358,6 +363,7 @@ try{
   assert.equal(await singleTicketName.innerText(),longSingleName+'.');
   assert.equal(await singleTicketName.locator('.pt').count(),1);
   await second.page.locator('[data-sum-close]').click();
+  await second.page.locator('#mobile-summary').waitFor({state:'hidden'});
   await second.page.setViewportSize({width:1440,height:900});
   await singleTicketName.waitFor({state:'visible'});
   assert.equal(await singleTicketName.innerText(),longSingleName+'.');

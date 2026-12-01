@@ -14,10 +14,12 @@ const footer = root.querySelector("footer");
 const heroAction = root.querySelector("[data-hero-act]");
 let opener;
 let barVisible = false;
+let cinematicBarVisible = null;
 
 function updateBar() {
-  bar.classList.toggle("on", barVisible);
-  bar.inert = !barVisible || !sheet.hidden;
+  const visible = cinematicBarVisible ?? barVisible;
+  bar.classList.toggle("on", visible);
+  bar.inert = !visible || !sheet.hidden;
 }
 function setMenu(open, restore) {
   sheet.hidden = !open;
@@ -102,7 +104,14 @@ const portrait = matchMedia("(max-aspect-ratio: 1/1)");
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
 function mountCinematic() {
   root.__disposeCine?.();
+  cinematicBarVisible = null;
+  updateBar();
   window.ApexCine(root, {
+    onBarState(visible) {
+      if (cinematicBarVisible === visible) return;
+      cinematicBarVisible = visible;
+      updateBar();
+    },
     plate: "/site/v106/hero-landscape.webp",
     plateP: "/site/v106/hero-portrait.webp",
     ears: {
@@ -139,11 +148,11 @@ mountCurrentRates(root, updateCounterRates);
 
 const route = root.querySelector("[data-route]");
 const messages = {
-  pick: "We collect your dog from your confirmed gate.",
-  drop: "We bring your dog back to your confirmed gate.",
-  both: "Pickup and drop-off at the same gate.",
-  two: "Choose separate gates for pickup and drop-off.",
-  none: "Bring your dog to the kennel and collect them after the stay.",
+  pick: "We collect your dog from your pickup point.",
+  drop: "We bring your dog home to your drop-off point.",
+  both: "We collect your dog, then bring them home.",
+  two: "Different pickup and drop-off points.",
+  none: "You bring your dog to the kennel and collect them.",
 };
 const modes = [...route.querySelectorAll("[data-m]")];
 for (const choice of modes)

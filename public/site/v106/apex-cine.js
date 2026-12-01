@@ -122,6 +122,7 @@
       root.classList.remove('cine-on', 'cine-still');
       saved.forEach(function (item) { if (item[1] === null) item[0].removeAttribute('style'); else item[0].setAttribute('style', item[1]); item[0].inert = item[2]; });
       root.__cine = 0;
+      opt.onBarState?.(null);
     };
     var mm = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
     var reduce = mm('(prefers-reduced-motion: reduce)');
@@ -129,11 +130,10 @@
     var $ = function (s, el) { return (el || root).querySelector(s); };
     var $$ = function (s, el) { return Array.prototype.slice.call((el || root).querySelectorAll(s)); };
     var scene = $('[data-cine-hero]'), hero = $('.hero', scene), cam = $('[data-cine-cam]'), stage = $('[data-stage]'), plateP = $('.plate-p');
-    var low = $('.hero-low'), bar = $('[data-bar]'), board = $('.sec.boarding'), wash = $('.cine-wash'), dim = $('.cine-dim');
+    var low = $('.hero-low'), board = $('.sec.boarding'), wash = $('.cine-wash'), dim = $('.cine-dim');
     var claws = $$('s.claw:not(.was)');
     if (reduce) {
       root.classList.add('cine-still');
-
       return;
     }
     root.classList.add('cine-on');
@@ -256,7 +256,10 @@
       if (dim) dim.style.opacity = (.62 * ec).toFixed(3);
       var q = sat(c / .42);
       low.style.transform = 'translate3d(0,' + (-90 * easeOut(q)).toFixed(1) + 'px,0)';
-      low.style.opacity = (1 - easeOut(q)).toFixed(3); low.style.pointerEvents = q > .5 ? 'none' : ''; low.inert = q > .5;
+      low.style.opacity = (1 - easeOut(q)).toFixed(3);
+      var barVisible = c > .27 || scene.getBoundingClientRect().bottom < 0;
+      low.style.pointerEvents = barVisible ? 'none' : ''; low.inert = barVisible;
+      opt.onBarState?.(barVisible);
       /* the brush lays the leading edge left to right as it enters, its bristles still dragging */
       if (wash) { var wp = easeOut(sat(c / .2)); wash.style.clipPath = 'inset(0 ' + ((1 - wp) * 100).toFixed(2) + '% 0 0)'; wash.style.setProperty('--drag', (-c * 320).toFixed(1) + 'px'); }
 

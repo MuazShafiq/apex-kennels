@@ -24,8 +24,22 @@ const token=data+'.'+sign('sha256',Buffer.from(data),privateKey).toString('base6
 const template=new Uint8Array(await readFile(new URL('../public/invoice/branded-artwork.pdf',import.meta.url)));
 const editorScript=await readFile(new URL('../public/book/owner-invoice-editor.js',import.meta.url));
 const mark=await readFile(new URL('../public/book/apex-dog-mark.svg',import.meta.url));
+const previewAssets=new Map([
+  ['/site/staff-nav.js','application/javascript'],['/site/staff-nav.css','text/css'],
+  ['/site/inter-tight.woff2','font/woff2'],['/site/jetbrains-mono.woff2','font/woff2'],
+  ['/site/staff-invoice-preview.js','application/javascript'],
+  ['/site/vendor/pdfjs-6.5.438/pdf.min.mjs','application/javascript'],
+  ['/site/vendor/pdfjs-6.5.438/pdf.worker.min.mjs','application/javascript'],
+]);
+async function invoiceAssets(request) {
+  const path=new URL(request.url).pathname;
+  if(path==='/invoice/branded-artwork.pdf')return new Response(template,{headers:{'Content-Type':'application/pdf'}});
+  const mime=previewAssets.get(path);
+  if(!mime)return new Response('Not found',{status:404});
+  return new Response(await readFile(new URL('../public'+path,import.meta.url)),{headers:{'Content-Type':mime}});
+}
 const bank={bank:'HBL',accountTitle:'SYNTHETIC BROWSER TEST ONLY',accountNumber:'00000000000000',iban:'PK00HABB0000000000000000'};
-const env={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_ISSUANCE_ENABLED:'true',APEX_INVOICE_WHATSAPP_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),STAFF_ACCESS_AUD:audience,STAFF_ACCESS_ISSUER:issuer,STAFF_ALLOWED_EMAILS:owner,WHATSAPP_ACCESS_TOKEN:'synthetic-browser-token-'.repeat(3),WHATSAPP_PHONE_NUMBER_ID:'123456789012',WHATSAPP_GRAPH_VERSION:'v24.0',APEX_INVOICE_WHATSAPP_TEMPLATE:'synthetic_invoice_pdf',ASSETS:{fetch:async request=>new URL(request.url).pathname==='/invoice/branded-artwork.pdf'?new Response(template,{headers:{'Content-Type':'application/pdf'}}):new Response('Not found',{status:404})}};
+const env={DATABASE_URL:'synthetic://no-database',APEX_INVOICE_APPROVAL_ENABLED:'true',APEX_INVOICE_ISSUANCE_ENABLED:'true',APEX_INVOICE_WHATSAPP_ENABLED:'true',APEX_INVOICE_OWNER_EMAIL:owner,APEX_INVOICE_BANK_JSON:JSON.stringify(bank),STAFF_ACCESS_AUD:audience,STAFF_ACCESS_ISSUER:issuer,STAFF_ALLOWED_EMAILS:owner,WHATSAPP_ACCESS_TOKEN:'synthetic-browser-token-'.repeat(3),WHATSAPP_PHONE_NUMBER_ID:'123456789012',WHATSAPP_GRAPH_VERSION:'v24.0',APEX_INVOICE_WHATSAPP_TEMPLATE:'synthetic_invoice_pdf',APEX_STAFF_DRAFTS_ENABLED:'true',ASSETS:{fetch:invoiceAssets}};
 const originalFetch=globalThis.fetch;
 let jwksRequests=0;
 globalThis.fetch=async target=>{
@@ -92,6 +106,7 @@ const deps={
 reset();
 let origin;
 const errors=[];
+const issuedPdfResponses=[];
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url??'/',origin);
@@ -100,8 +115,18 @@ const server=createServer(async(req,res)=>{
     const parts=[];for await(const part of req)parts.push(part);
     const headers=new Headers();for(const [name,value] of Object.entries(req.headers))if(value!==undefined)headers.set(name,Array.isArray(value)?value.join(','):value);
     const request=new Request(url,{method:req.method,headers,...(['GET','HEAD'].includes(req.method??'GET')?{}:{body:Buffer.concat(parts)})});
-    const response=await handleWorkerRequest(request,env,undefined,{invoiceWorkflow:deps});
-    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+    const response=await handleWorkerRequest(request,env,undefined,{
+      invoiceWorkflow:deps,loadReview:deps.loadSavedReview,
+      detail:async(_url,id)=>{
+        const booking=fixture.snapshot.booking;
+        return booking.id===id?{...booking,createdAt:fixture.updatedAt,status:'completed',
+          pets:[{name:booking.petNames,breed:booking.petBreeds}],hasFormDetails:true,
+          isSynthetic:false,cameraCageRequested:false,pickupDropoffRequested:false}:null;
+      },
+    });
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(url.pathname==='/staff/invoices/pdf'&&response.ok)issuedPdfResponses.push(bytes);
+    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(bytes);
   }catch(error){errors.push(error);res.writeHead(500);res.end('Synthetic test server failure');}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -169,6 +194,34 @@ try{
   assert.deepEqual(bytes,pdf);assert.deepEqual(bytes,deliveredPdf);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),invoice.pdfSha256);
   pass('browser download and fake provider use identical immutable branded PDF bytes');
+  for (const width of [390,1440]) {
+    const previewPage=await context.newPage();
+    await previewPage.setViewportSize({width,height:900});
+    const bookingUrl=origin+'/staff/booking?id='+fixture.snapshot.booking.id+'&tab=estimate';
+    const beforePreview=issuedPdfResponses.length;
+    const pdfResponse=previewPage.waitForResponse(response=>new URL(response.url()).pathname==='/staff/invoices/pdf');
+    await previewPage.goto(bookingUrl);
+    const canvas=previewPage.locator('.estimate-pdf-preview canvas');
+    await previewPage.locator('.estimate-pdf-preview').scrollIntoViewIfNeeded();
+    await canvas.waitFor({timeout:10000});
+    assert.equal((await pdfResponse).status(),200);
+    assert.equal(issuedPdfResponses.length,beforePreview+1);
+    assert.deepEqual(new Uint8Array(issuedPdfResponses.at(beforePreview)),bytes);
+    assert(await canvas.evaluate(el=>{
+      const pixels=el.getContext('2d').getImageData(Math.floor(el.width/2),0,1,el.height).data;
+      const top=Math.floor(el.height*.09)*4,body=Math.floor(el.height*.71)*4;
+      return el.height>el.width&&pixels[top]<80&&pixels[body]>235;
+    }));
+    assert(await previewPage.getByText('Accepted by WhatsApp',{exact:true}).first().isVisible());
+    await previewPage.evaluate(()=>document.fonts.ready);
+    await previewPage.locator('.estimate-review').screenshot({path:'mobile-invoice-preview-'+width+'.png'});
+    await previewPage.close();
+  }
+  const denied=await browser.newContext();
+  assert.equal((await denied.request.get(origin+'/staff/invoices/pdf?id='+invoice.id)).status(),403);
+  assert.equal((await denied.request.get(origin+'/staff/draft/saved.pdf?id='+fixture.snapshot.booking.id)).status(),403);
+  await denied.close();
+  pass('phone and desktop staff previews paint the immutable PDF; unauthenticated PDF request denied');
 
   const post=async action=>context.request.post(origin+'/staff/invoices/'+action,{headers:{Origin:origin},form:{id:invoice.id,confirmed:'true'},maxRedirects:0});
   for(const action of ['issue','send','send'])assert.equal((await post(action)).status(),303);
@@ -259,6 +312,17 @@ try{
   assert.deepEqual(effects,beforeDisabled);
   assert.equal(errors.length,0);assert(jwksRequests>0);
   pass('all disabled flags return 503 without persistence/provider effects');
+  reset();
+  const reviewPage=await context.newPage();
+  const reviewResponse=reviewPage.waitForResponse(response=>new URL(response.url()).pathname==='/staff/draft/saved.pdf');
+  await reviewPage.goto(origin+'/staff/booking?id='+fixture.snapshot.booking.id+'&tab=estimate');
+  await reviewPage.locator('.estimate-pdf-preview').scrollIntoViewIfNeeded();
+  await reviewPage.getByRole('img',{name:'Review copy PDF, first page'}).waitFor({timeout:10000});
+  assert.equal((await reviewResponse).headers()['x-frame-options'],'DENY');
+  assert(await reviewPage.getByRole('link',{name:'Open review copy'}).isVisible());
+  await reviewPage.close();
+  pass('saved review PDF paints on the estimate tab with the no-frame policy and open link');
+
   await context.close();console.log('PASS '+groups+' invoice browser groups; synthetic memory/provider fakes only');
 }finally{
   if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));globalThis.fetch=originalFetch;

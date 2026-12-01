@@ -238,21 +238,9 @@ body {
   top: 0;
   width: min(820px, 72cqw);
   height: 100%;
-  background: url(/site/v106/poppy-light.webp) 100% 60% / cover;
+  background: url(/book/title-grain.webp) 100% 50% / cover no-repeat;
   mix-blend-mode: screen;
-  opacity: 0.6;
-  -webkit-mask-image: radial-gradient(
-    90% 120% at 100% 50%,
-    #000 0%,
-    rgba(0, 0, 0, 0.35) 46%,
-    transparent 76%
-  );
-  mask-image: radial-gradient(
-    90% 120% at 100% 50%,
-    #000 0%,
-    rgba(0, 0, 0, 0.35) 46%,
-    transparent 76%
-  );
+  opacity: 0.85;
   pointer-events: none;
 }
 .bk .lead-in {
@@ -427,6 +415,7 @@ body {
   font-weight: 850;
   letter-spacing: -0.03em;
 }
+.bk .st-t span:empty { display: none; }
 .bk .st-t span {
   font-size: 14px;
   line-height: 1.35;
@@ -458,7 +447,7 @@ body {
   padding: 0 clamp(18px, 2.2cqw, 30px) clamp(22px, 2.4cqw, 30px);
 }
 .bk .st-lede {
-  margin: -6px 0 22px 50px;
+  margin: 6px 0 22px 50px;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink2);
@@ -565,6 +554,16 @@ body {
   font-size: 14px;
   font-weight: 600;
   color: var(--err);
+}
+
+.bk .f-err::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--err);
 }
 
 .bk .bad .in {
@@ -1648,16 +1647,22 @@ body {
 .bk .ticket::before {
   content: "";
   position: absolute;
-  right: -60px;
-  top: -40px;
-  width: 300px;
-  height: 240px;
-  background: url(/site/v106/raven-mosaic.webp) 50% 50% / cover;
+  right: 0;
+  top: 0;
+  width: 360px;
+  height: 280px;
+  background: url(/book/summary-grain.webp) 100% 0 / 100% 100% no-repeat;
   mix-blend-mode: screen;
-  opacity: 0.35;
-  -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
-  mask-image: radial-gradient(closest-side, #000, transparent);
+  opacity: 0.8;
   pointer-events: none;
+}
+@container bk (max-width:1079px) {
+  .bk .summary-dialog .ticket::before {
+    right: -40px;
+    top: -20px;
+    width: min(100%, 560px);
+    height: 440px;
+  }
 }
 .bk .ticket > * {
   position: relative;
@@ -1755,12 +1760,6 @@ body {
   color: #8fa6b2;
   text-decoration: line-through;
   text-decoration-color: rgba(255, 77, 85, 0.8);
-}
-.bk .tk-note {
-  margin-top: 16px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #a9bcc6;
 }
 .bk .tk-pkg {
   display: flex;
@@ -2112,6 +2111,39 @@ body {
     top: 10px;
   }
 }
+/* The single-name plaque keeps the approved proportions. Longer names
+   and multiple dogs use the expanded composition above. */
+.bk .plq-stage:has(.pq-compact) {padding-block:clamp(50px,5.3cqw,76px)}
+.bk .plq-stage .pq-tilt:has(.pq-compact) {width:min(100%,var(--receipt-plaque-width,560px))}
+@container ps (max-width:640px){.bk .pq-tilt:has(.pq-compact){--receipt-plaque-width:482px}}
+@container ps (max-width:560px){.bk .pq-tilt:has(.pq-compact){--receipt-plaque-width:414px}}
+@container ps (max-width:470px){.bk .pq-tilt:has(.pq-compact){--receipt-plaque-width:336px}}
+@container ps (max-width:380px){.bk .pq-tilt:has(.pq-compact){--receipt-plaque-width:280px}}
+.bk .plq-stage .pq-compact {
+  container:receipt-plaque / inline-size;
+  width:100%;padding:clamp(12px,4.2cqw,26px) clamp(14px,5.4cqw,32px);
+  border-radius:clamp(12px,3cqw,20px);
+}
+.bk .plq-stage .pq-compact .pq-h {gap:clamp(6px,2.4cqw,16px)}
+.bk .plq-stage .pq-compact .pq-h .mk {width:clamp(34px,16cqw,68px);height:clamp(28px,13cqw,56px)}
+.bk .plq-stage .pq-compact .pq-h .sl {height:clamp(24px,10cqw,48px)}
+.bk .plq-stage .pq-compact .pq-t b{font-size:clamp(12px,5.5cqw,23px)}
+.bk .plq-stage .pq-compact .pq-t span{font-size:clamp(7px,2.8cqw,13px)}
+.bk .plq-stage .pq-compact .npw {margin-top:clamp(8px,4.1cqw,21px)}
+.bk .plq-stage .pq-compact .np {
+  min-height:0; gap:6px; flex-wrap:nowrap; justify-content:space-between;
+  padding:clamp(5px,2.2cqw,11px) clamp(9px,5cqw,22px); text-align:left;
+}
+.bk .plq-stage .pq-compact .np-names {flex:1}
+.bk .plq-stage .pq-compact .np-n {font-size:clamp(14px,6.1cqw,29px);line-height:1}
+.bk .plq-stage .pq-compact .np-meta {flex:none;gap:4px;max-width:42%;text-align:left}
+.bk .plq-stage .pq-compact .np-d {font-size:clamp(8px,3.1cqw,14px);white-space:normal}
+.bk .plq-stage .pq-compact .np-sw .sl {height:clamp(13px,5cqw,26px)}
+.bk .plq-stage .pq-compact .np-ring {display:none}
+.bk .plq-stage .pq-compact .pq-f {margin-top:clamp(6px,3cqw,12px)}
+.bk .plq-stage .pq-compact .pq-f .wd {font-size:clamp(9px,3.2cqw,14px)}
+.bk .plq-stage .pq-compact .code svg {width:100%;height:auto}
+.bk .plq-stage .pq-compact .screw {width:clamp(8px,3.2cqw,14px);height:clamp(8px,3.2cqw,14px)}
 .bk .done-v .sent-list {
   margin-top: 34px;
 }
@@ -2732,6 +2764,10 @@ body.gate-map-open {
   inset:0; width:100%; height:100dvh; max-height:100dvh;
   margin:0; padding:0; border-radius:0; background:#0d0507; color:#eef6fa;
 }
+@media (prefers-reduced-motion:no-preference) {
+  .bk .summary-dialog[open] {animation:summary-enter .38s cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes summary-enter {from {transform:translateY(100%)} to {transform:translateY(0)}}
 .bk .summary-dialog .ticket {
   min-height:100dvh; border-radius:0; box-shadow:none;
   padding:calc(30px + env(safe-area-inset-top)) max(var(--hpad),env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--hpad),env(safe-area-inset-left));

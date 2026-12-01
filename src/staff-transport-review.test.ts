@@ -115,7 +115,7 @@ test('staff can confirm a different drop-off gate only for Both, and saved form 
   assert.match(html,/name="dropoffLatitude"/);
   assert.match(html,/value="33.58"/);
   assert.match(html,/value="73.02"/);
-  assert.match(html,/<details class="panel" open>/);
+  assert.match(html,/<details data-dropoff-fields open>/);
   const parsed=parseStaffTransportSelection(new URLSearchParams({
     ...fields,dropoffLatitude:'33.58',dropoffLongitude:'73.02',dropoffConfirmed:'yes'
   }));

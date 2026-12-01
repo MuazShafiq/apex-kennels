@@ -45,14 +45,88 @@ for (const menu of document.querySelectorAll('.ak-st-menu')) {
   });
 }
 
-for (const link of document.querySelectorAll('[data-staff-select]')) {
-  link.addEventListener('click', event => {
-    if (!matchMedia('(min-width:1240px)').matches || event.button || event.ctrlKey
-      || event.metaKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
-    location.assign(link.dataset.staffSelect);
-  });
+function enhanceRunSheet() {
+  const form = document.querySelector('form.tools');
+  const main = document.querySelector('main');
+  if (!form || !main || location.pathname !== '/staff') return;
+
+  let timer = 0;
+  let request = 0;
+  async function update(url, {push = true, focusCard = false} = {}) {
+    const target = new URL(url, location.href);
+    if (target.origin !== location.origin || target.pathname !== location.pathname) return false;
+    const current = ++request;
+    try {
+      const response = await fetch(target, {credentials:'same-origin',headers:{Accept:'text/html'},cache:'no-store'});
+      if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return false;
+      const parsed = new DOMParser().parseFromString(await response.text(),'text/html');
+      const next = parsed.querySelector('main');
+      if (!next?.querySelector('.run') || current !== request) return false;
+      main.replaceChildren(...next.childNodes);
+      if (push) history.pushState({},'',target);
+      const nextForm = main.querySelector('form.tools');
+      if (nextForm) bindForm(nextForm);
+      if (focusCard) main.querySelector('[data-staff-select][aria-current="true"]')?.focus();
+      else if (document.activeElement === document.body) main.querySelector('.search input')?.focus();
+      bindCards();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function bindForm(currentForm) {
+    const input = currentForm.querySelector('input[name="q"]');
+    currentForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const data = new FormData(currentForm);
+      const button = event.submitter;
+      if (button?.name) data.set(button.name,button.value);
+      if (!data.has('status')) data.set('status',currentForm.querySelector('.filter[aria-pressed="true"]')?.value??'all');
+      const target = new URL(currentForm.action,location.href);
+      target.search = new URLSearchParams(data).toString();
+      if (!await update(target,{focusCard:false})) HTMLFormElement.prototype.submit.call(currentForm);
+    });
+    currentForm.querySelectorAll('button.filter').forEach(button => button.addEventListener('click', event => {
+      event.preventDefault();
+      const data = new FormData(currentForm);
+      data.set(button.name,button.value);
+      const target = new URL(currentForm.action,location.href);
+      target.search = new URLSearchParams(data).toString();
+      void update(target,{focusCard:false}).then(ok=>{if(!ok)location.assign(target.href);});
+    }));
+    input?.addEventListener('input',() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const data = new FormData(currentForm);
+        data.set('status',currentForm.querySelector('.filter[aria-pressed="true"]')?.value??'all');
+        const target = new URL(currentForm.action,location.href);
+        target.search = new URLSearchParams(data).toString();
+        void update(target,{focusCard:false});
+      },220);
+    });
+  }
+  function bindCards() {
+    for (const link of main.querySelectorAll('[data-staff-select]')) {
+      link.addEventListener('click',event => {
+        if (!matchMedia('(min-width:1240px)').matches || event.button || event.ctrlKey
+          || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        const target = new URL(link.dataset.staffSelect,location.href);
+        if (target.origin === location.origin && target.pathname === location.pathname)
+          void update(target,{focusCard:true}).then(ok=>{if(!ok)location.assign(target.href);});
+      });
+      link.addEventListener('dblclick',event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        location.assign(link.href);
+      });
+    }
+  }
+  bindForm(form);
+  bindCards();
+  window.addEventListener('popstate',() => void update(location.href,{push:false}));
 }
+enhanceRunSheet();
 
 if (location.pathname === '/staff' && new URLSearchParams(location.search).get('focus') === 'stay') {
   document.querySelector('[data-staff-select][aria-current=true]')?.focus();
@@ -128,4 +202,84 @@ if (detailTabs) {
       });
     }
   }
+}
+
+const stayDecisions = document.getElementById('stay-decisions');
+if (stayDecisions && typeof HTMLDialogElement.prototype.showModal === 'function') {
+  for (const form of stayDecisions.querySelectorAll('form[data-stay-confirm]')) {
+    const decline = form.dataset.stayConfirm === 'decline';
+    const submit = form.querySelector('button[type=submit]');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'stay-confirm';
+    const title = document.createElement('h2');
+    title.id = 'stay-confirm-' + form.dataset.stayConfirm;
+    title.textContent = decline ? 'Decline this stay?' : 'Approve this stay?';
+    dialog.setAttribute('aria-labelledby', title.id);
+
+    const note = document.createElement('p');
+    note.textContent = decline
+      ? 'Record why the stay is being declined.'
+      : 'This approves the stay only. The invoice is approved separately, and the owner isn’t messaged.';
+    const trigger = document.createElement('button');
+    trigger.className = submit.className;
+    trigger.type = 'button';
+    trigger.textContent = decline ? 'Decline' : submit.textContent;
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.addEventListener('click', () => dialog.showModal());
+
+    const cancel = document.createElement('button');
+    cancel.className = 'action stay-confirm-cancel';
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => trigger.focus());
+    const buttons = document.createElement('div');
+    buttons.className = 'stay-confirm-buttons';
+    buttons.append(cancel, submit);
+    form.append(buttons);
+    form.replaceWith(trigger);
+    dialog.append(title, note, form);
+    stayDecisions.append(dialog);
+  }
+  stayDecisions.classList.add('enhanced');
+}
+
+for (const form of document.querySelectorAll('[data-transport-review]')) {
+  const fields = form.elements;
+  const submit = form.querySelector('button[type=submit]');
+  const hint = form.querySelector('[data-transport-hint]');
+  const dropoffFields = form.querySelector('[data-dropoff-fields]');
+  const dropoffCard = form.querySelector('[data-dropoff-card]');
+  const dropoffCheck = form.querySelector('[data-dropoff-check]');
+  const primaryCheck = form.querySelector('[data-primary-gate-check]');
+  const coordinateOptions = form.querySelector('.gate-options');
+
+  function updateTransport() {
+    const service = fields.visit.value;
+    const both = service === 'both';
+    const separate = both && Boolean(fields.dropoffLatitude.value || fields.dropoffLongitude.value);
+    dropoffFields.hidden = fields.dropoffLatitude.disabled = fields.dropoffLongitude.disabled = !both;
+    if (dropoffCard) dropoffCard.hidden = !separate;
+    dropoffCheck.hidden = fields.dropoffConfirmed.disabled = !separate;
+    primaryCheck.textContent = 'I verified the ' + (service === 'dropoff' ? 'drop-off' : service ? 'pickup' : 'customer') + ' gate and vehicle access';
+    const missing = [...form.querySelectorAll('input[type=checkbox]:enabled')].filter(box => !box.checked).length;
+    submit.disabled = !service || missing > 0;
+    hint.textContent = !service ? 'Choose the requested service.'
+      : missing ? 'Tick all checks first (' + missing + ' left).' : 'Gates and road access checked.';
+  }
+
+  form.addEventListener('input', event => {
+    if (event.target.name === 'latitude' || event.target.name === 'longitude' || event.target.name === 'visit')
+      fields.customerConfirmed.checked = false;
+    if (['dropoffLatitude', 'dropoffLongitude', 'visit'].includes(event.target.name))
+      fields.dropoffConfirmed.checked = false;
+    updateTransport();
+  });
+  form.addEventListener('invalid', event => {
+    if (!coordinateOptions.contains(event.target)) return;
+    coordinateOptions.open = true;
+    if (dropoffFields.contains(event.target)) dropoffFields.open = true;
+  }, true);
+  form.classList.add('transport-ready');
+  updateTransport();
 }

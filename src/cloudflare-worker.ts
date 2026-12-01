@@ -11,6 +11,7 @@ import {renderBrandedStaffPdf} from './branded-invoice-pdf.ts';
 import {invoiceStaffRoute,invoiceWebhookRoute,type InvoiceWorkflowDeps} from './invoice-workflow-routes.ts';
 import {maskedConfiguredPayment,requireFreshTransportEvidence} from './invoice-approval.ts';
 import {loadApprovedInvoice} from './invoice-approval-store.ts';
+import {loadInvoiceDelivery} from './invoice-delivery-store.ts';
 import {whatsappWebhookRoute} from './whatsapp-webhook.ts';
 import {renderStaffTransportForm,renderStaffTransportResult,renderStaffTransportFormPane,renderStaffTransportResultPane,
   parseStaffTransportSelection,transportQuoteFingerprint} from './staff-transport-review.ts';
@@ -129,13 +130,16 @@ async function notifyOwnerOfNewBooking(env:WorkerEnv,input:IntakeRequest,saved:S
   if(staff.context?.waitUntil)staff.context.waitUntil(task);else await task;
 }
 
-function html(body: string,status=200):Response {
+function html(body: string,status=200,invoicePreviewOrigin?:string):Response {
   return new Response(body, {status,headers:{
     'Content-Type':'text/html; charset=utf-8',
     'Cache-Control':'private, no-store',
     'X-Content-Type-Options':'nosniff',
     'X-Robots-Tag':'noindex, nofollow',
     'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      +(invoicePreviewOrigin?'; connect-src '+invoicePreviewOrigin+'/staff/draft/saved.pdf '
+        +invoicePreviewOrigin+'/staff/invoices/pdf; worker-src '
+        +invoicePreviewOrigin+'/site/vendor/pdfjs-6.5.438/pdf.worker.min.mjs':'')
   }});
 }
 
@@ -168,7 +172,9 @@ async function brandedInvoiceResponse(
         '; filename="apex-invoice-review.pdf"',
       'Cache-Control':'private, no-store',
       'X-Content-Type-Options':'nosniff',
-      'X-Robots-Tag':'noindex, nofollow'
+      'X-Robots-Tag':'noindex, nofollow',
+      'Content-Security-Policy':"frame-ancestors 'none'",
+      'X-Frame-Options':'DENY',
     }
   });
 }
@@ -265,6 +271,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
     const showTools=env.APEX_RATE_CARDS_ENABLED==='true';
     let savedEstimate:SavedReview|null|undefined,currentRateVersion:number|undefined,estimatePane:string|undefined;
     let transportPane=transportResult?.markup;
+    let estimatePreview:NonNullable<StaffDraftReview['draft']>['quote']|undefined;
     if(env.APEX_STAFF_DRAFTS_ENABLED==='true'){
       const [estimate,rates]=await Promise.allSettled([
         (staff.loadReview??loadSavedReview)(databaseUrl,id),
@@ -283,7 +290,17 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
           invoice.paymentReady=!!maskedConfiguredPayment(approvalConfig(env));
           if(savedEstimate&&!source.synthetic){
             const approved=await (staff.invoiceWorkflow?.loadApprovedInvoice??loadApprovedInvoice)(databaseUrl,id).catch(()=>null);
-            invoice.status=approved?.status;
+            if(approved){
+              invoice.approved={id:approved.id,status:approved.status,number:approved.snapshot.invoiceNumber,
+                quote:approved.snapshot.review.quote,packageChoice:approved.snapshot.review.packageChoice,issuedAt:approved.issuedAt};
+              if(approved.status==='issued'){
+                const delivery=await (staff.invoiceWorkflow?.loadInvoiceDelivery??loadInvoiceDelivery)(databaseUrl,approved.id)
+                  .catch(()=>undefined);
+                invoice.approved.delivery=delivery?.state??(delivery===null?'not-recorded':'unavailable');
+                invoice.approved.deliveryUpdatedAt=delivery?.updatedAt;
+                invoice.approved.providerAccepted=!!delivery?.providerMessageId;
+              }
+            }
           }
         }
         if(savedEstimate&&source.transportRequested===true){
@@ -301,6 +318,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
             ?prepareStaffDraftReview(source,selection,rates.value)
             :{booking:source,packageChoice:savedEstimate!.snapshot.packageChoice,draft:null,
               issues:['Current rate card unavailable.'],previewOnly:true,canSend:false,canApprove:false};
+          if(savedEstimate===null)estimatePreview=review.draft?.quote;
           estimatePane=renderStaffEstimatePane(review,{saved:savedEstimate,currentVersion:currentRateVersion,useSaved,lane,invoice});
           if(!transportPane&&source.transportRequested===true&&rates.status==='fulfilled'&&estimate.status==='fulfilled'){
             transportPane=renderStaffTransportFormPane(source,review.packageChoice,savedEstimate?.revision??0,
@@ -309,8 +327,8 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
         }catch{/* Older booking data must remain visible even when it cannot be priced. */}
       }
     }
-    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,currentRateVersion,estimatePane,transportPane}),
-      transportResult?.status??200);
+    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,estimatePreview,currentRateVersion,estimatePane,transportPane}),
+      transportResult?.status??200,estimatePane?url.origin:undefined);
   }catch{return json({error:'Internal server error'},500);}
 }
 

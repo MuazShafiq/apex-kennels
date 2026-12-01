@@ -1011,12 +1011,12 @@ html {
 .site .sheet-soc a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 10px;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 12px;
   box-shadow: inset 0 0 0 1px rgba(191, 227, 244, 0.2);
-  font-size: 14px;
   color: #dce8ee;
 }
 
@@ -1837,6 +1837,14 @@ html {
   text-transform: uppercase;
   color: #9fb6c2;
 }
+.site .facts dd s {
+  font-size: 0.6em;
+  font-weight: 600;
+  color: #9fb6c2;
+  margin-right: 6px;
+  text-decoration-color: rgba(255, 77, 85, 0.85);
+  text-decoration-thickness: 1.5px;
+}
 .site .facts dd {
   margin-top: 10px;
   font-size: clamp(20px, 1.8cqw, 26px);
@@ -2034,52 +2042,26 @@ html {
   margin-top: 14px;
 }
 .site .rt-svg .lp {
+  opacity: 0;
   transition: opacity 0.35s ease;
 }
-.site .route-card .rt-b {
-  opacity: 0;
-}
-.site .route-card[data-mode="two"] .rt-b {
+.site .route-card[data-mode="pick"] .m-pick,
+.site .route-card[data-mode="drop"] .m-drop,
+.site .route-card[data-mode="both"] .m-both,
+.site .route-card[data-mode="two"] .m-two {
   opacity: 1;
 }
-.site .route-card[data-mode="none"] .rt-a,
-.site .route-card[data-mode="none"] .rt-b {
-  opacity: 0.12;
-}
-.site .route-card .x2 {
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.site .route-card[data-mode="both"] .x2 {
-  opacity: 1;
+@container site (max-width:560px) {
+  .site .rt-svg text {
+    font-size: 22px;
+  }
 }
 .site .rt-say {
   margin-top: 6px;
   font-size: 16px;
   line-height: 1.5;
   min-height: 48px;
-}
-.site .rt-say {
   font-weight: 650;
-}
-.site .rt-h {
-  font-size: clamp(22px, 1.9cqw, 28px);
-  font-weight: 850;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-}
-.site .rt-svg .lab-a,
-.site .rt-svg .lab-a2 {
-  transition: opacity 0.3s;
-}
-.site .rt-svg .lab-a2 {
-  opacity: 0;
-}
-.site .route-card[data-mode="two"] .lab-a {
-  opacity: 0;
-}
-.site .route-card[data-mode="two"] .lab-a2 {
-  opacity: 1;
 }
 /* Cut: powder pigment on raven, the open mark (C) in the gap (V8.5 “Cut with a mark”) */
 .site .cut {
@@ -2676,7 +2658,7 @@ html {
   flex-wrap: wrap;
 }
 .site .sheet-soc a {
-  gap: 9px;
+  gap: 0;
 }
 .site .sheet-soc a:active {
   transform: translateY(1px);

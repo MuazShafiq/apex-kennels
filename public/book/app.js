@@ -516,6 +516,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   const dateFormat=new Intl.DateTimeFormat('en-GB',{
     weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
   });
+  const plaqueDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
   const pakistanDate=new Intl.DateTimeFormat('en-CA',{
     year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Karachi'
   });
@@ -602,10 +603,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     ticketName.classList.toggle('empty',!names.length);
     ticketName.replaceChildren(...nameLines);
-    $('[data-tk-dates]').textContent=s.dates||'Dates not set';
+    $('[data-tk-dates]').textContent=s.dates?s.dates.replaceAll(',',''):'Dates not set';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
-    summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+' per billed day':'','—');
+    summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+(extraDogs.length?' per billed day':' a day'):'','—');
     summaryValue('[data-tk-trans]',transportChoice()==='none'?(noTransport.checked?'None':''):'To be quoted','Not chosen');
     $('[data-tk-tot]').textContent=rupees(s.total);
     $('[data-tk-tot]').classList.toggle('price-pending',s.total===null);
@@ -815,29 +816,47 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     mobileSummary.showModal();
     $('[data-sum-close]').focus();
   });
-  $('[data-sum-close]').addEventListener('click',()=>mobileSummary.close());
+  let summaryExit;
+  function closeSummary(){
+    if(!mobileSummary.open||summaryExit)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches||!mobileSummary.animate){
+      mobileSummary.close();
+      return;
+    }
+    summaryExit=mobileSummary.animate([{transform:getComputedStyle(mobileSummary).transform},{transform:'translateY(100%)'}],
+      {duration:380,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});
+    summaryExit.finished.then(()=>mobileSummary.close(),()=>{});
+  }
+  $('[data-sum-close]').addEventListener('click',closeSummary);
+  mobileSummary.addEventListener('cancel',event=>{
+    event.preventDefault();
+    closeSummary();
+  });
   mobileSummary.addEventListener('close',()=>{
+    summaryExit?.cancel();
+    summaryExit=null;
     desktopSummary.prepend(ticket);
     if(summaryViewport.matches)summaryOpener.focus();
   });
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
   function showConfirmation(booking,reference,s,transport){
-    const space=s.spaceSummary;
+    const space=!extraDogs.length&&s.space==='no'?'Standard':s.spaceSummary;
     const receipt={
-      '[data-d-r1]':s.dates,
+      '[data-d-r1]':dateFormat.format(s.start).replaceAll(',','')+' – '+dateFormat.format(s.end).replaceAll(',','')
+        +' · '+billedDays(s.days),
       '[data-d-r2]':space,
       '[data-d-r3]':transport,
       '[data-d-r4]':rupees(s.total),
       '[data-d-space]':space,
-      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Dog boarding',
-      '[data-np-date]':s.dates,
-      '[data-d-days]':billedDays(s.days),
-      '#reference':reference
+      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Boarding',
+      '[data-np-date]':(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase(),
+      '[data-d-days]':billedDays(s.days)
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
     const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
     plaque.classList.toggle('pq-multiple',names.length>1);
+    plaque.classList.toggle('pq-compact',names.length===1&&Array.from(names[0]).length<=30);
     $('[data-np-name]',plaque).replaceChildren(...names.map(name=>{
       const engraving=document.createElement('span');
       engraving.className='np-n';
@@ -887,7 +906,12 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const booking=payload(data);
     // A rate refresh can finish while the booking POST is in flight.
     const submittedStay=stay(data);
-    const submittedTransport=transportLabel();
+    const submittedTransport=({
+      none:'None',
+      pickup:'Pickup · To be quoted',
+      dropoff:'Drop-off · To be quoted',
+      both:'Pickup and drop-off · To be quoted'
+    })[transportChoice()];
     sending=true;
     submit.disabled=true;
     submit.setAttribute('aria-busy','true');

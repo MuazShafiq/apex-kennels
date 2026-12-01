@@ -238,21 +238,9 @@ body {
   top: 0;
   width: min(820px, 72cqw);
   height: 100%;
-  background: url(/site/v106/poppy-light.webp) 100% 60% / cover;
+  background: url(/book/title-grain.webp) 100% 50% / cover no-repeat;
   mix-blend-mode: screen;
-  opacity: 0.6;
-  -webkit-mask-image: radial-gradient(
-    90% 120% at 100% 50%,
-    #000 0%,
-    rgba(0, 0, 0, 0.35) 46%,
-    transparent 76%
-  );
-  mask-image: radial-gradient(
-    90% 120% at 100% 50%,
-    #000 0%,
-    rgba(0, 0, 0, 0.35) 46%,
-    transparent 76%
-  );
+  opacity: 0.85;
   pointer-events: none;
 }
 .bk .lead-in {

@@ -22,8 +22,9 @@ export function renderStaffNav(active: Destination, showToolLinks: boolean, emai
     + '<span class="ak-st-sr">Signed in: ' + escapeHtml(email) + '</span>'
     + '<span aria-hidden="true">' + escapeHtml(account) + '</span></span>' : '';
   return '<header class="ak-st-header"><a class="ak-st-logo" href="' + home + '" aria-label="Apex Kennels run sheet">'
-    + '<span class="ak-st-badge" aria-hidden="true"></span><span class="ak-st-wordmark">APEX<span>KENNELS</span></span>'
-    + '</a><nav class="ak-st-tabs" aria-label="Staff sections">' + links + '</nav>' + identity
+    + '<span class="ak-st-badge" aria-hidden="true"></span><span class="ak-st-wordmark">APEX<span>KENNELS</span></span></a>'
+    + '<span class="ak-st-separator" aria-hidden="true"></span>'
+    + '<nav class="ak-st-tabs" aria-label="Staff sections">' + links + '</nav>' + identity
     + '<details class="ak-st-menu"><summary aria-controls="ak-st-mobile" aria-expanded="false">Menu</summary>'
     + '<nav id="ak-st-mobile" aria-label="Staff sections">' + links + identity + '</nav></details></header>';
 }

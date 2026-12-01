@@ -27,7 +27,7 @@ const fields = [
   ['stdDaily','Standard boarding','PKR',500,50000,1],
   ['cameraDaily','Camera cage','PKR',500,50000,1],
   ['packageDiscount','30-day package discount','PKR',0,200000,1],
-  ['kmPerLitre','Fuel economy','km/L',3,40,.1],
+  ['kmPerLitre','Fuel economy','km per litre',3,40,.1],
   ['markupPct','Markup on fuel cost','%',0,100,1],
   ['freshnessHours','Route and fuel freshness','hours',1,168,1],
   ['fixedFuelPkr','Fixed fuel price','PKR/L',100,1000,.01],
@@ -63,7 +63,7 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
   const readOnly = canPublish ? '' : ' disabled';
   const help = new Map<string,string>([
     ['packageDiscount','Exactly 30 billed days, either cage, chosen by staff.'],
-    ['freshnessHours','The route and fuel price must both be checked within this window before issue.'],
+    ['freshnessHours','Checked within this window before an invoice is issued.'],
   ]);
   const input = (field: typeof fields[number]) => {
     const [key,label,unit,min,max,step] = field;
@@ -101,10 +101,10 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<a href="#access">Access</a><a href="#history">Change history</a></nav>'
     +'<form class="settings-form" novalidate><section id="rates"><h2>Rates &amp; packages</h2>'
     +'<p>Per dog, per billed day. The booking form, estimates and Stay Log Fact posts use the current card. Issued invoices retain their saved rates.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
-    +'<div class="settings-derived" aria-live="polite"><strong>30-day package prices</strong>'
-    +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera <output id="cameraPackage"></output></span></div></div></div>'
-    +'<dl class="settings-facts"><dt>Grooming</dt><dd>Free with every stay</dd><dt>Billed days</dt><dd>Arrival and collection both count</dd></dl></section>'
-    +'<section id="transport"><h2>Transport</h2><p>Each pickup or drop-off is a full loop from the kennel entrance via Bawli. Divide total driven kilometres by fuel economy, multiply by the fuel price, add the markup and round up to the whole rupee.</p>'
+    +'<div class="settings-derived" aria-live="polite"><strong>Package prices</strong>'
+    +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera cage <output id="cameraPackage"></output></span></div></div></div>'
+    +'<dl class="settings-facts"><dt>Grooming</dt><dd>Free with every stay. A website promise, not a setting.</dd><dt>Billed days</dt><dd>Arrival and collection both count. Fixed rule.</dd></dl></section>'
+    +'<section id="transport"><h2>Transport</h2><p>Charge = total km ÷ fuel economy × fuel price × (1 + markup), rounded up to the whole rupee. Each pickup or drop-off is a full loop from the kennel entrance via Bawli.</p>'
     +'<div class="settings-grid"><div class="settings-field"><span>Vehicle</span><small class="settings-help">Apex van · petrol</small></div>'+fields.slice(3,6).map(input).join('')+'</div>'
     +'<fieldset'+readOnly+'><legend>Fuel price</legend><label><input type="radio" name="fuelMode" value="published"'
     +(current.fuelMode==='published'?' checked':'')+'> <span>Published national petrol rate<small class="settings-help" id="published-fuel" role="status">Checking published rate…</small></span></label>'
@@ -127,12 +127,12 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +'<p class="settings-example">Issued invoices keep the rate card, fuel price and payment details they were issued with. Corrections are recorded separately.</p></section>'
     +'<section id="access"><h2>Access</h2><div class="settings-access-list">'
     +'<article class="settings-access-role"><h3>'+escapeHtml(staffDisplayName)+' <span class="settings-chip">'+(owner?'Owner':'Staff')+'</span></h3><p>'
-    +(owner?'Change business settings, approve and issue invoices, everything staff can do.'
+    +(owner?'Change business settings, approve and issue invoices, everything staff can do'
       :invoiceOwner?'Manage invoices when the invoice workflow is enabled. Use the Run sheet, estimates and Stay Log Studio.'
-      :'Run sheet, bookings, estimates and Stay Log Studio. Sees rates, can’t change them.')+'</p></article>'
+      :'Run sheet, bookings, estimates, Stay Log Studio. Sees rates, can’t change them')+'</p></article>'
     +'<article class="settings-access-role"><h3>Front desk <span class="settings-chip">Staff</span></h3>'
-    +'<p>Run sheet, bookings, estimates and Stay Log Studio. Sees rates, can’t change them.</p></article>'
-      +'</div><p class="settings-access-note">Manage staff identities in Cloudflare Access.</p></section>'
+    +'<p>Run sheet, bookings, estimates, Stay Log Studio. Sees rates, can’t change them</p></article>'
+      +'</div><p class="settings-access-note">People and roles are managed in the staff sign-in system, not here.</p></section>'
     +'<section id="history"><h2>Change history</h2><ul class="settings-history">'+history+'</ul>'
     +(canPublish&&scheduled?'<button type="button" id="withdraw-card" data-version="'+scheduled.version+'">Withdraw version '+scheduled.version+'</button>':'')
     +'</section>'

@@ -103,7 +103,7 @@ export function mountStayCounter(counter, plaqueDate) {
       return;
     }
     calculation.textContent =
-      billedDays + (packageStay ? "" : " × " + rupees(rate));
+      packageStay ? billedDays : days + " × " + rupees(rate);
     original.textContent = rupees(days * rate);
     total.textContent = rupees(packageStay ? (days * rate - currentRates.packageDiscount) : days * rate);
     savings.hidden = !packageStay;

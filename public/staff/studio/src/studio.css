@@ -108,3 +108,5 @@
 .sls button:focus-visible,.sls input:focus-visible,.sls textarea:focus-visible,.sls .sls-pick:focus-within{outline:3px solid var(--sls-garnet);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){ .sls *{transition:none!important;animation:none!important} }
 @media (forced-colors:active){ .sls .sls-btn[aria-pressed=true]{outline:2px solid CanvasText} }
+
+@media (min-width:900px){.sls .sls-box{transform:translateX(8px)}}

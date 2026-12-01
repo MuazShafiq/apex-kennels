@@ -139,11 +139,11 @@ mountCurrentRates(root, updateCounterRates);
 
 const route = root.querySelector("[data-route]");
 const messages = {
-  pick: "We collect your dog from your confirmed gate.",
-  drop: "We bring your dog back to your confirmed gate.",
-  both: "Pickup and drop-off at the same gate.",
-  two: "Choose separate gates for pickup and drop-off.",
-  none: "Bring your dog to the kennel and collect them after the stay.",
+  pick: "We collect your dog from your pickup point.",
+  drop: "We bring your dog home to your drop-off point.",
+  both: "We collect your dog, then bring them home.",
+  two: "Different pickup and drop-off points.",
+  none: "You bring your dog to the kennel and collect them.",
 };
 const modes = [...route.querySelectorAll("[data-m]")];
 for (const choice of modes)

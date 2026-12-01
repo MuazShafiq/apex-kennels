@@ -199,7 +199,7 @@ try{
    }else if(['dashboard','settings','detail'].includes(label)){
      const mark=page.locator('.ak-st-badge');
      assert(await mark.count()===1,name+' '+label+' missing Apex badge');
-     const mask=await mark.evaluate(el=>getComputedStyle(el,'::before').maskImage);
+    const mask=await mark.evaluate(el=>getComputedStyle(el,'::after').maskImage);
      assert(mask.startsWith('url('),name+' '+label+' missing approved shepherd mask');
      assert((await page.request.get(mask.slice(5,-2))).ok(),name+' '+label+' shepherd asset failed to load');
    }else{

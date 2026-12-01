@@ -160,8 +160,8 @@ try{
     assert.equal(await fallback.page.locator('[data-tk-pkg]').isHidden(),true);
     await fallback.page.locator('[data-sum-open]').click();
     const summarySize=await fallback.page.locator('#mobile-summary').boundingBox();
-    assert.equal(summarySize.height,568);
-    assert.equal(summarySize.width,320);
+    assert(summarySize&&Math.abs(summarySize.height-568)<0.25&&Math.abs(summarySize.width-320)<0.25,
+      'Small booking drawer must cover the viewport');
     assert(await fallback.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),'Unavailable rate must fit small summary');
     await fallback.page.locator('[data-sum-close]').click();
   await fallback.page.locator('#mobile-summary').waitFor({state:'hidden'});

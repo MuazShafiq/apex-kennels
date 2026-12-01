@@ -25,7 +25,7 @@ const detail={
   id:demoSource.bookingId,customerName:demoSource.customerName,status:'reviewing',stayHistory:[],
   createdAt:'2026-11-10T00:00:00Z',startDate:demoSource.startDate,endDate:demoSource.endDate,
   email:null,phone:'0000000000',accommodationType:null,isSynthetic:true,hasFormDetails:true,
-  pets:[{name:'APEX SYNTHETIC CANARY PET',breed:'Synthetic'}],
+  pets:[{name:'APEX SYNTHETIC CANARY PET',breed:'Synthetic'},{name:'APEX SYNTHETIC SECOND DOG',breed:'Synthetic'}],
   transportLocation:{...demoSource.transportLocation,dropoffLatitude:33.712530,dropoffLongitude:73.061420},
   ownerAddress:'Synthetic location',pickupDropoffRequested:true,cameraCageRequested:false,
   emergencyContactPhone:'0000000000',petGender:null,petAgeDescription:null,
@@ -208,6 +208,10 @@ try{
      assert(await logo.evaluate(el=>el.complete&&el.naturalWidth>0),name+' '+label+' logo failed to load');
    }
    if(label==='detail'){
+     const engraving=page.locator('.physical-nameplate h1');
+     assert(await engraving.textContent()===detail.pets.map(pet=>pet.name).join(' · '),name+' missing pet names from the engraving');
+     assert(await engraving.evaluate(el=>getComputedStyle(el).fontSize==='20px' && el.scrollWidth<=el.clientWidth),
+       name+' long multi-dog engraving exceeds the readable nameplate');
      const overview=page.getByRole('tab',{name:'Overview'});
      const transport=page.getByRole('tab',{name:'Transport'});
      const estimate=page.getByRole('tab',{name:'Estimate & invoice'});

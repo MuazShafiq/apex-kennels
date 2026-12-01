@@ -16,6 +16,7 @@ const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c
 const asDate = (value: string) => new Intl.DateTimeFormat('en-GB', {
   dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi',
 }).format(new Date(value));
+const asEffectiveDay = new Intl.DateTimeFormat('en-GB', {dateStyle:'medium', timeZone:'Asia/Karachi'});
 const settingsHeaders = {
   'Content-Type':'text/html; charset=utf-8',
   'Cache-Control':'private, no-store',
@@ -92,7 +93,7 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +renderStaffNav('settings',true,email)
     +'<main class="settings" data-state="'+escapeHtml(JSON.stringify(state))+'" data-csrf="'+escapeHtml(token)+'">'
     +'<header class="settings-title"><div><h1 tabindex="-1">Business settings<span>.</span></h1>'
-    +'<p>Rate card version '+current.version+' · in effect since '+escapeHtml(asDate(current.effectiveFrom))+'</p></div>'
+    +'<p>Rate card version '+current.version+' · in effect since '+escapeHtml(asEffectiveDay.format(new Date(current.effectiveFrom)))+'</p></div>'
     +(canPublish?'<span class="settings-chip">Owner only</span>':'')+'</header>'
     +'<p class="settings-status" role="status"></p>'
     +(canPublish?'':'<p class="settings-notice">Read-only. Only the owner can publish rate cards.</p>')

@@ -516,6 +516,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   const dateFormat=new Intl.DateTimeFormat('en-GB',{
     weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
   });
+  const plaqueDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
   const pakistanDate=new Intl.DateTimeFormat('en-CA',{
     year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Karachi'
   });
@@ -840,21 +841,22 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
   function showConfirmation(booking,reference,s,transport){
-    const space=s.spaceSummary;
+    const space=!extraDogs.length&&s.space==='no'?'Standard':s.spaceSummary;
     const receipt={
-      '[data-d-r1]':s.dates,
+      '[data-d-r1]':dateFormat.format(s.start).replaceAll(',','')+' – '+dateFormat.format(s.end).replaceAll(',','')
+        +' · '+billedDays(s.days),
       '[data-d-r2]':space,
       '[data-d-r3]':transport,
       '[data-d-r4]':rupees(s.total),
       '[data-d-space]':space,
-      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Dog boarding',
-      '[data-np-date]':s.dates,
-      '[data-d-days]':billedDays(s.days),
-      '#reference':reference
+      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Boarding',
+      '[data-np-date]':(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase(),
+      '[data-d-days]':billedDays(s.days)
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
     const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
     plaque.classList.toggle('pq-multiple',names.length>1);
+    plaque.classList.toggle('pq-compact',names.length===1&&Array.from(names[0]).length<=30);
     $('[data-np-name]',plaque).replaceChildren(...names.map(name=>{
       const engraving=document.createElement('span');
       engraving.className='np-n';
@@ -904,7 +906,12 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const booking=payload(data);
     // A rate refresh can finish while the booking POST is in flight.
     const submittedStay=stay(data);
-    const submittedTransport=transportLabel();
+    const submittedTransport=({
+      none:'None',
+      pickup:'Pickup · To be quoted',
+      dropoff:'Drop-off · To be quoted',
+      both:'Pickup and drop-off · To be quoted'
+    })[transportChoice()];
     sending=true;
     submit.disabled=true;
     submit.setAttribute('aria-busy','true');

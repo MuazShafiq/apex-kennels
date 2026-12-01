@@ -89,14 +89,16 @@ async function checkPlaque(page,names){
     const plaqueBounds=await plaque.boundingBox();
     assert.ok(plaqueBounds.x>=0&&plaqueBounds.x+plaqueBounds.width<=width);
     const date=await plaque.locator('[data-np-date]').textContent();
-    assert.equal(date,await page.locator('#complete [data-d-r1]').textContent());
-    assert.ok(date.includes(' → '));
+    const receiptDates=await page.locator('#complete [data-d-r1]').textContent();
+    assert.match(date,/^\d{1,2} [A-Z]{3} – \d{1,2} [A-Z]{3}$/);
+    assert.match(receiptDates,/ · \d+ billed days?$/);
     const fits=await plaque.locator('.np').evaluate(plate=>{
       const bounds=plate.getBoundingClientRect();
       const nodes=[...plate.querySelectorAll('.np-n,.np-d')];
       return nodes.every(node=>{
         const name=node.classList.contains('np-n');
-        if(parseFloat(getComputedStyle(node).fontSize)<(name?24:13))return false;
+        const compact=plate.closest('.pq-compact');
+        if(parseFloat(getComputedStyle(node).fontSize)<(compact?(name?14:8):(name?24:13)))return false;
         const range=document.createRange();
         range.selectNodeContents(node);
         const rects=[...range.getClientRects()];

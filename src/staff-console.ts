@@ -28,7 +28,7 @@ const filters=[
 const styles=`
 :root{font:16px/1.45 'Apex Inter Tight',system-ui,sans-serif;color:#120709;background:#f2f8fc;--hair:#d3e3ec;--muted:#5b5156;--raven:#120709;--powder:#bfe3f4}
 *{box-sizing:border-box}body{margin:0}.shell{container:run-sheet / inline-size;min-height:100vh;background:linear-gradient(180deg,#eef6fa,#f2f8fc 400px)}a{color:inherit}a,button,input,select{outline-offset:4px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9e122b}
-main{max-width:1600px;margin:0 auto;padding:clamp(18px,2.2cqw,32px) clamp(16px,2.2cqw,32px) 64px}.top{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+main{--gutter:clamp(16px,2.2cqw,32px);padding:clamp(18px,2.2cqw,32px) max(var(--gutter),calc((100% - 1600px)/2 + var(--gutter))) 64px}.top{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,3.6cqw,52px);font-weight:900;line-height:.95;letter-spacing:-.05em}h1 span{color:#fd6e6e}.subtitle,.muted{color:var(--muted)}.subtitle{margin-top:8px}
 .mono{font-family:'Apex JetBrains',monospace;font-variant-numeric:tabular-nums}
 .tools,.filters{display:flex;align-items:center;flex-wrap:wrap;min-width:0}

@@ -355,7 +355,7 @@ try{
   assert(await page.locator('#choose-map').evaluate(el=>el===document.activeElement),name+' map confirmation does not restore launcher focus');
   await page.locator('#choose-map').click();
   await page.locator('#map-close').click();
-  await page.locator('#google-gate summary').press('Enter');
+  await page.locator('#change-gate').click();
   assert(await page.locator('#google-gate li:visible').count()===4,name+' Google Maps instructions missing');
   const openMaps=page.locator('#open-google-maps');
   assert((await openMaps.boundingBox()).height>=44,name+' Google Maps link has an undersized touch target');
@@ -366,6 +366,7 @@ try{
   await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
   await page.locator('#confirm-gate').click();
   assert(await page.locator('#selected-location-link').isVisible(),name+' pickup pin not visible');
+  await page.locator('#change-gate').click();
   await pastePin(page.locator('#maps-link'),'https://maps.app.goo.gl/ambiguous');
   await page.waitForFunction(()=>document.querySelector('#coordinate-status')?.textContent.includes('latitude, longitude'));
   assert((await page.locator('#coordinate-status').innerText()).includes('latitude, longitude'),

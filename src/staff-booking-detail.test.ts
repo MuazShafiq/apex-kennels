@@ -227,7 +227,7 @@ test('detail highlights the saved estimate and keeps unresolved exact gates in t
     email:'staff@example.test',showTools:true,savedEstimate:estimate,currentRateVersion:4,
   });
   const html=render(booking,saved);
-  assert.match(html,/physical-nameplate"><h1 tabindex="-1">Rover &amp; &lt;script&gt;/);
+  assert.match(html,/physical-nameplate" style="--name-scale:0\.\d{3}"><h1 tabindex="-1">Rover &amp; &lt;script&gt;/);
   assert.match(html,/class="estimate-total">PKR 8,234/);
   assert.match(html,/Boarding &lt;fixture&gt;<\/dt><dd>7,500/);
   assert.match(html,/<dt>Grooming<\/dt><dd>Free/);

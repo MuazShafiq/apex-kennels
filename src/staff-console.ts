@@ -26,10 +26,10 @@ const filters=[
 ] as const;
 
 const styles=`
-:root{font:15px/1.45 'Apex Inter Tight',system-ui,sans-serif;color:#120709;background:#f2f8fc;--hair:#d3e3ec;--muted:#5b5156;--raven:#120709;--powder:#bfe3f4}
-*{box-sizing:border-box}body{margin:0}.shell{min-height:100vh;background:linear-gradient(180deg,#eef6fa,#f2f8fc 400px)}a{color:inherit}a,button,input,select{outline-offset:4px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9e122b}
-main{padding:28px max(clamp(14px,3vw,48px),calc((100% - 1680px)/2))}.top{display:flex;align-items:end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:18px}
-h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,52px);line-height:.98;letter-spacing:-.055em}h1 span{color:#9e122b}.subtitle,.muted{color:var(--muted)}.subtitle{margin-top:8px}
+:root{font:16px/1.45 'Apex Inter Tight',system-ui,sans-serif;color:#120709;background:#f2f8fc;--hair:#d3e3ec;--muted:#5b5156;--raven:#120709;--powder:#bfe3f4}
+*{box-sizing:border-box}body{margin:0}.shell{container:run-sheet / inline-size;min-height:100vh;background:linear-gradient(180deg,#eef6fa,#f2f8fc 400px)}a{color:inherit}a,button,input,select{outline-offset:4px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9e122b}
+main{max-width:1600px;margin:0 auto;padding:clamp(18px,2.2cqw,32px) clamp(16px,2.2cqw,32px) 64px}.top{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,3.6cqw,52px);font-weight:900;line-height:.95;letter-spacing:-.05em}h1 span{color:#fd6e6e}.subtitle,.muted{color:var(--muted)}.subtitle{margin-top:8px}
 .mono{font-family:'Apex JetBrains',monospace;font-variant-numeric:tabular-nums}
 .tools,.filters{display:flex;align-items:center;flex-wrap:wrap;min-width:0}
 .tools{gap:10px}
@@ -46,24 +46,25 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,52px);line-height:.98;letter-spa
 .filter-count{font-size:11.5px;color:var(--muted)}
 .filter[aria-pressed=true] .filter-count{color:var(--powder)}
 .week,.selected,.notice,.no-results{background:white;border:1px solid var(--hair);border-radius:16px;padding:15px}
-.notice,.week,.no-results{margin:0 0 24px}
-.week-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.notice,.no-results{margin:0 0 24px}.week{padding:16px 18px 14px;margin:0 0 26px}
+.week-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
 .week h2,.selected h2{font-size:17px;letter-spacing:-.025em}
 .week-range{color:var(--muted);font-size:12px;font-weight:600;margin-left:6px}
-.legend{display:flex;gap:14px;flex-wrap:wrap;color:#393036;font-size:13px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:#393036;font-size:13px}
 .legend span{display:flex;align-items:center;gap:5px}
 .week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:0;padding:0;list-style:none}
-.day{min-width:0;padding:4px 10px 6px;border-left:1px solid var(--hair)}
+.day{min-width:0;padding:4px 12px 6px;border-left:1px solid var(--hair)}
 .day:first-child{border-left:0}.day.today{background:linear-gradient(180deg,#e7f4fb,transparent)}
-.day-heading{display:flex;align-items:baseline;justify-content:space-between;gap:3px;font-size:13px}
-.day-heading b{font-size:24px}
-.rail{display:block;height:2px;background:#fd6e6e;margin:12px -10px 0}
+.day-heading{display:flex;align-items:baseline;justify-content:space-between;gap:3px;font-size:13.5px}
+.day-heading b{font-size:26px;font-weight:850;letter-spacing:-.04em}
+.rail{display:block;height:2px;background:#fd6e6e;margin:16px -12px 0}
 .day:first-child .rail{margin-left:0}.day:last-child .rail{margin-right:0}
-.marks{display:flex;gap:3px;min-height:10px;margin:-6px 0 7px}
+.marks{display:flex;gap:3px;min-height:11px;margin:-6.5px 0 8px}
 .mark{width:10px;height:10px;flex:0 1 10px;border-radius:2px;background:var(--raven);border:1px solid var(--raven)}
 .mark.pending{background:white}
-.day-copy,.van{font-size:12px;color:#393036;overflow-wrap:anywhere}
-.van{display:flex;gap:4px;align-items:flex-start;min-height:34px;padding-top:6px;margin-top:6px;border-top:1px dashed var(--hair)}
+.day-copy,.van{font-size:13px;color:#393036;overflow-wrap:anywhere}
+.day-count{min-height:18px}.day-events{min-height:20px;font-weight:700;margin-top:2px}
+.van{display:flex;gap:7px;align-items:flex-start;min-height:46px;padding-top:8px;margin-top:8px;border-top:1px dashed var(--hair);font-size:12.5px;line-height:1.3}
 .van svg{flex:0 0 24px;max-width:100%}
 .run{display:grid;gap:24px;align-items:start}
 .lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
@@ -114,11 +115,11 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,52px);line-height:.98;letter-spa
   .top{gap:14px}
   .filters{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .filter{min-height:44px;padding-inline:10px}
-  .week{padding:12px 9px}.week .legend{display:none}
-  .day{text-align:center;padding:2px 3px}.day-heading{flex-direction:column;align-items:center}.day-heading b{font-size:19px}
-  .rail{margin:10px -3px 0}.marks{justify-content:center}.mark{max-width:7px}
+  .week{padding:12px 10px}.week .legend{display:none}
+  .day{text-align:center;padding:2px 4px 4px}.day-heading{flex-direction:column;align-items:center;font-size:11.5px}.day-heading b{font-size:19px}
+  .rail{margin:10px -4px 0}.marks{justify-content:center}.mark{max-width:7px}
   .day-copy,.van span{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .van{justify-content:center;min-height:25px}
+  .van{justify-content:center;min-height:30px;padding-top:6px}
 }
 
 `;
@@ -239,8 +240,8 @@ function weekStrip(rows:StaffBooking[],now:Date):string{
     return '<li class="day'+(offset===0?' today':'')+'"><time datetime="'+key+'" class="day-heading">'+weekday.format(day)
       +'<b class="mono">'+Number(key.slice(-2))+'</b></time><span class="rail" aria-hidden="true"></span>'
       +'<span class="marks" aria-hidden="true">'+markers(occupancy,'')+markers(requests,' pending')+'</span>'
-      +'<div class="day-copy">'+occupancy+' approved · '+requests+' requested'
-      +(arriving.length||departing.length?'<br>'+arriving.length+' arrivals · '+departing.length+' departures':'')+'</div>'
+      +'<div class="day-copy"><div class="day-count">'+occupancy+' approved · '+requests+' requested</div>'
+      +'<div class="day-events">'+(arriving.length||departing.length?arriving.length+' arrivals · '+departing.length+' departures':'')+'</div></div>'
       +'<div class="van">'+(runs?routeIcon+'<span>'+runs+'</span>':'')+'</div></li>';
   }).join('');
   return '<section class="week" aria-labelledby="week-heading"><header class="week-head"><h2 id="week-heading">Coming week '

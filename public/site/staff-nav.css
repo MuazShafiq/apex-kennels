@@ -18,8 +18,8 @@
 .ak-st-menu{display:none;margin-left:auto}
 .ak-st-menu summary{display:flex;align-items:center;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:rgba(191,227,244,.1);color:#eef7ff;gap:8px;cursor:pointer;list-style:none}
 .ak-st-menu summary::-webkit-details-marker{display:none}
-.ak-st-menu summary::after{content:"";width:18px;height:18px;background:linear-gradient(currentColor,currentColor) 0 3px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/100% 2px no-repeat}
-.ak-st-menu[open] summary::after{background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);border:0}
+.ak-st-menu summary::before{content:"";width:18px;height:18px;background:linear-gradient(currentColor,currentColor) 0 3px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/100% 2px no-repeat}
+.ak-st-menu[open] summary::before{background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);border:0}
 .ak-st-header #ak-st-mobile{position:absolute;inset:100% 0 auto;padding:12px clamp(18px,4vw,64px) 20px;background:#0e0809;flex-direction:column;align-items:stretch}
 .ak-st-header #ak-st-mobile .ak-st-who{margin:8px 13px 0}
-@media(max-width:899px){.ak-st-header>.ak-st-tabs{display:none}.ak-st-header>.ak-st-who{display:inline-flex;order:3;margin-left:12px}.ak-st-who>span:not(.ak-st-avatar){display:none}.ak-st-separator{margin-left:8px}.ak-st-menu{display:block;order:2;margin-left:auto;transform:translateX(-8px)}}
+@media(max-width:899px){.ak-st-header>.ak-st-tabs{display:none}.ak-st-header>.ak-st-who{display:inline-flex;order:3;margin-left:12px}.ak-st-who>span:not(.ak-st-avatar){display:none}.ak-st-separator{margin-left:8px}.ak-st-menu{display:block;order:2;margin-left:auto}}

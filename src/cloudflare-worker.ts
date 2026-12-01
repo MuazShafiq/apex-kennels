@@ -11,6 +11,7 @@ import {renderBrandedStaffPdf} from './branded-invoice-pdf.ts';
 import {invoiceStaffRoute,invoiceWebhookRoute,type InvoiceWorkflowDeps} from './invoice-workflow-routes.ts';
 import {maskedConfiguredPayment,requireFreshTransportEvidence} from './invoice-approval.ts';
 import {loadApprovedInvoice} from './invoice-approval-store.ts';
+import {loadInvoiceDelivery} from './invoice-delivery-store.ts';
 import {whatsappWebhookRoute} from './whatsapp-webhook.ts';
 import {renderStaffTransportForm,renderStaffTransportResult,renderStaffTransportFormPane,renderStaffTransportResultPane,
   parseStaffTransportSelection,transportQuoteFingerprint} from './staff-transport-review.ts';
@@ -284,7 +285,15 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
           invoice.paymentReady=!!maskedConfiguredPayment(approvalConfig(env));
           if(savedEstimate&&!source.synthetic){
             const approved=await (staff.invoiceWorkflow?.loadApprovedInvoice??loadApprovedInvoice)(databaseUrl,id).catch(()=>null);
-            invoice.status=approved?.status;
+            if(approved){
+              invoice.approved={id:approved.id,status:approved.status,number:approved.snapshot.invoiceNumber,
+                quote:approved.snapshot.review.quote,packageChoice:approved.snapshot.review.packageChoice};
+              if(approved.status==='issued'){
+                const delivery=await (staff.invoiceWorkflow?.loadInvoiceDelivery??loadInvoiceDelivery)(databaseUrl,approved.id)
+                  .catch(()=>undefined);
+                invoice.approved.delivery=delivery?.state??(delivery===null?'not-recorded':'unavailable');
+              }
+            }
           }
         }
         if(savedEstimate&&source.transportRequested===true){

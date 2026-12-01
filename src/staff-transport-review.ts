@@ -136,10 +136,18 @@ export const staffTransportPaneCss=`
 .staff-transport .route-heading .chip{letter-spacing:normal}
 .staff-transport .route-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:300px;margin:0;padding:24px;border:1px dashed #d4e1eb;border-radius:14px;text-align:center;color:#41373b}
 .staff-transport .route-placeholder strong{font-size:17px;color:#120709}
-.staff-transport .route-loops{list-style:none;margin:0;padding:14px;border-radius:12px;color:#eef7ff;background:#120709}
-.staff-transport .route-loops li+li{margin-top:10px;padding-top:10px;border-top:1px solid #766470}
+.staff-transport .route-diagram{overflow:hidden;border-radius:14px;background:#0e0809}
+.staff-transport .route-diagram svg{display:block;width:100%;height:auto}
+.staff-transport .route-distance{font-family:'Apex JetBrains',monospace}
+.staff-transport .route-loops{list-style:none;margin:12px 0 0;padding:0}
+.staff-transport .route-loops li{padding:10px 0;border-top:1px solid #dce8ee}
 .staff-transport .route-loop-heading{display:flex;justify-content:space-between;gap:8px;font-weight:750}
-.staff-transport .route-loops p{margin:5px 0 0;color:#cbdce7;font-size:13px}
+.staff-transport .route-loops p{margin:4px 0 0;color:#41373b;font-size:13.5px}
+.staff-transport .transport-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding-top:12px;border-top:2px solid #120709;font-weight:800}
+.staff-transport .transport-total strong{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em;line-height:1.1}
+.transport-result .transport-grid>div>.panel:first-child{margin-top:0}
+.staff-transport .transport-estimate{margin-top:16px}
+.staff-transport .transport-estimate summary{cursor:pointer;font-weight:700}
 .staff-transport :is(.route-figures,.estimate-figures){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:7px 12px;margin:16px 0}
 .staff-transport :is(.route-figures,.estimate-figures) dd{margin:0;text-align:right;font-weight:700}
 .staff-transport .estimate-figures .total{border-top:1px solid #d4e1eb;padding-top:8px;font-weight:800}
@@ -172,6 +180,10 @@ function gateMap(lat:number|null|undefined,lon:number|null|undefined):string{
     +'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></a>';
 }
 
+const gateCard=(title:string,lat:number,lon:number,note:string,extra='')=>'<div class="gate-card"'+extra+'><div><b>'+title+'</b>'
+    +'<span class="gate-coordinates">'+lat.toFixed(6)+', '+lon.toFixed(6)+'</span><small>'+note+'</small></div>'
+    +gateMap(lat,lon)+'</div>';
+
 type FixedRouteEvidence={verifiedOn:string;reference:string};
 type TransportFormOptions={formAction?:string};
 type TransportResultOptions=TransportFormOptions&{changeHref?:string};
@@ -187,9 +199,6 @@ export function renderStaffTransportFormPane(source:StaffInvoiceSource,
     (visit===value?' checked':'')+' required>'+label+'</label>';
   const check=(name:string,title:string,hint:string,extra='')=>'<label class="check"'+extra+'>'
     +'<input type="checkbox" name="'+name+'" value="yes"><span>'+title+'<small>'+hint+'</small></span></label>';
-  const card=(title:string,lat:number,lon:number,note:string,extra='')=>'<div class="gate-card"'+extra+'><div><b>'+title+'</b>'
-    +'<span class="gate-coordinates">'+lat.toFixed(6)+', '+lon.toFixed(6)+'</span><small>'+note+'</small></div>'
-    +gateMap(lat,lon)+'</div>';
   const coordinates='<div class="form-grid">'
     +'<label>Customer gate latitude<input name="latitude" type="number" step="any" min="23" max="38" required value="'+
     (location?esc(String(location.latitude)):'')+'"></label>'
@@ -208,8 +217,8 @@ export function renderStaffTransportFormPane(source:StaffInvoiceSource,
     +'<fieldset class="service"><legend>Service</legend><div class="services">'+option('pickup','Pickup')
     +option('dropoff','Drop-off')+option('both','Both')+'</div></fieldset>'
     +(recorded?'<div class="gate-cards">'
-      +card(visit==='dropoff'?'Drop-off gate':'Pickup gate',location.latitude,location.longitude,'Pin from the booking')
-      +(separate?card('Drop-off gate · different',location.dropoffLatitude!,location.dropoffLongitude!,
+      +gateCard(visit==='dropoff'?'Drop-off gate':'Pickup gate',location.latitude,location.longitude,'Pin from the booking')
+      +(separate?gateCard('Drop-off gate · different',location.dropoffLatitude!,location.dropoffLongitude!,
         'Separate drop-off pin from the booking',' data-dropoff-card'):'')+'</div>':'')
     +'<details class="gate-options"'+(!recorded?' open':'')+'><summary>Gate coordinates and boarding rate</summary>'
     +coordinates+'<label>Boarding rate<select name="package">'
@@ -256,6 +265,24 @@ export function transportQuoteFingerprint(result:CoordinatedDraft):string|undefi
     fuel.source,fuel.effective,fuel.pkrPerLitre,fuel.note,fuelRateSnapshot?.sourceUrl,
   ];
   return pricingSnapshot.rateCardVersion+'.'+createHash('sha256').update(JSON.stringify(material)).digest('hex');
+}
+
+// Schematic from the approved board. Distances appear only from the
+// calculated loops below. The drawing does not represent road geometry.
+function routeDiagram(route:RouteEstimate,input:StaffTransportSelection):string{
+  const split=input.visit==='both'&&!!route.dropoffPin;
+  const gate=split||input.visit==='pickup'?'Pickup gate':input.visit==='dropoff'?'Drop-off gate':'Pickup &amp; drop-off gate';
+  return '<div class="route-diagram"><svg viewBox="0 0 560 230" role="img" aria-label="Route diagram: kennel entrance, Bawli and customer gates">'
+    +'<g fill="none" stroke="#bfe3f4" stroke-width="3" stroke-linecap="round">'
+    +'<path d="M52 186 C120 196 170 150 214 118"/><path d="M214 118 C300 70 380 78 470 46"/>'
+    +(split?'<path d="M214 118 C300 140 380 150 460 184" stroke-dasharray="2 7"/>':'')+'</g>'
+    +'<g fill="#bfe3f4"><rect x="44" y="178" width="16" height="16" rx="3"/><circle cx="470" cy="46" r="8"/></g>'
+    +'<g fill="#0e0809" stroke="#bfe3f4" stroke-width="3"><circle cx="214" cy="118" r="8"/>'
+    +(split?'<circle cx="460" cy="184" r="8"/>':'')+'</g>'
+    +'<g fill="#fff" font-size="14" font-weight="800"><text x="40" y="214">Kennel entrance</text><text x="186" y="98">Bawli</text>'
+    +'<text x="462" y="30" text-anchor="end">'+gate+'</text>'
+    +(split?'<text x="452" y="211" text-anchor="end">Drop-off gate</text>':'')+'</g>'
+    +'<text x="168" y="80" fill="#bfe3f4" font-size="11" class="route-distance">both ways via</text></svg></div>';
 }
 
 function routeLoops(route:RouteEstimate,input:StaffTransportSelection):string{
@@ -321,23 +348,33 @@ export function renderStaffTransportResultPane(
     flags.filter(k=>input[k]).map(k=>hidden(k,'yes')).join('')+hidden('action','save');
   const boarding=result.draft.quote.lines.filter(row=>row.label!=='Pet transport').reduce((total,row)=>total+row.totalPkr,0)
     -result.draft.quote.discounts.reduce((total,row)=>total+row.amountPkr,0);
-  return '<div class="staff-transport">'+
-    (options.changeHref?'<a class="change-transport" href="'+esc(options.changeHref)+'">← Change transport details</a>':'')+
+  const gateStatus=(confirmed:boolean)=>confirmed?'Vehicle access verified for this review':'Vehicle access needs verification';
+  const checks='<section class="panel"><h2>Gates &amp; checks</h2><div class="gate-cards">'
+    +gateCard(input.visit==='dropoff'?'Drop-off gate':input.visit==='both'&&!input.dropoffPin?'Pickup &amp; drop-off gate':'Pickup gate',input.customerPin.lat,input.customerPin.lon,gateStatus(input.customerConfirmed))
+    +(input.dropoffPin?gateCard('Drop-off gate · different',input.dropoffPin.lat,input.dropoffPin.lon,gateStatus(input.dropoffConfirmed)):'')
+    +'</div><p class="muted">'+(fixedRouteVerified?'Kennel entrance and Bawli approach verified.'
+      :(input.kennelConfirmed?'Kennel entrance verified.':'Kennel entrance needs verification.')
+      +' '+(input.accessConfirmed?'Bawli approach verified.':'Bawli approach needs verification.'))+'</p>'
+    +(options.changeHref?'<a class="change-transport" href="'+esc(options.changeHref)+'">Change transport details</a>':'')
+    +'</section>';
+  return '<div class="staff-transport transport-result">'+
     (changed?'<p class="warn" role="alert">The estimate changed. Review these figures before saving.</p>':'')+
-    '<div class="transport-grid"><section class="panel"><h2>Route &amp; charge</h2>'+
-    (route?routeLoops(route,input)+'<dl class="route-figures"><dt>Total driven</dt><dd>'+decimal(route.totalDrivenKm,3)
-      +' km</dd></dl>':'<p class="route-placeholder"><strong>No route yet</strong>Check the gates and road access.</p>')+
-    fuelDetails(result.draft)+'</section>'+
-    '<section class="panel"><h2>Review-only estimate</h2><dl class="estimate-figures"><dt>Boarding + requested extras</dt><dd>'+
+    '<div class="transport-grid"><div>'+checks+
+    '<section class="panel transport-estimate"><h2>Review-only estimate</h2><dl class="estimate-figures"><dt>Boarding + requested extras</dt><dd>'+
     money(boarding)+'</dd><dt>Transport'+(line?' (rounded up)':'')+'</dt><dd>'+(line?money(line.totalPkr):'Not priced')+'</dd>'+
     '<dt class="total">Review total</dt><dd class="total">'+money(result.draft.quote.totalPkr)+'</dd></dl>'+
-    '<p class="muted">Staff approval is required. The transport charge covers fuel and its markup.</p></section></div>'+
-    (issues?'<section class="panel"><h2>Review before final approval</h2><ul>'+issues+'</ul></section>':'')+
-    (ready?'<form method="post" action="'+esc(options.formAction??'/staff/transport')+'" class="panel">'+replay+
-      '<p class="warn">Saving checks the route, rate card and fuel price again. '+
-      'The saved result is an internal estimate, not an issued invoice.</p>'+
-      '<button type="submit">Save review-only estimate</button></form>':
-      '<p class="warn">No estimate can be saved until the route and current fuel rate are verified.</p>')+'</div>';
+    (issues?'<details><summary>Review before final approval</summary><ul>'+issues+'</ul></details>':'')+'</section></div>'+
+    '<section class="panel"><h2 class="route-heading">Route &amp; charge <span class="chip">'+
+    (ready?'Review only':route?'Not priced':'Not calculated')+'</span></h2>'+
+    (route?routeDiagram(route,input)+routeLoops(route,input)+'<dl class="route-figures"><dt>Total driven</dt><dd>'+decimal(route.totalDrivenKm,3)
+      +' km</dd></dl>':'<p class="route-placeholder"><strong>No route yet</strong>Check the gates and road access.</p>')+
+    fuelDetails(result.draft)+
+    (line?'<div class="transport-total"><span>Transport, rounded up</span><strong>PKR '+line.totalPkr.toLocaleString('en-PK')+'</strong></div>':'')+
+    (ready?'<form method="post" action="'+esc(options.formAction??'/staff/transport')+'">'+replay+
+      '<p class="muted">Saving checks the route, rate card and fuel price again. The saved result is a review-only estimate.</p>'+
+      '<button class="action" type="submit">Save review-only estimate</button></form>':
+      '<p class="warn">No estimate can be saved until the route and current fuel rate are verified.</p>')+
+    '<p class="muted">Fuel only: tolls and pump-price differences aren’t included.</p></section></div></div>';
 }
 
 export function renderStaffTransportResult(

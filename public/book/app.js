@@ -602,10 +602,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     ticketName.classList.toggle('empty',!names.length);
     ticketName.replaceChildren(...nameLines);
-    $('[data-tk-dates]').textContent=s.dates||'Dates not set';
+    $('[data-tk-dates]').textContent=s.dates?s.dates.replaceAll(',',''):'Dates not set';
     summaryValue('[data-tk-days]',s.days&&String(s.days),'—');
     summaryValue('[data-tk-space]',s.spaceSummary,'Not chosen');
-    summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+' per billed day':'','—');
+    summaryValue('[data-tk-board]',s.dailyRate?rupees(s.dailyRate)+(extraDogs.length?' per billed day':' a day'):'','—');
     summaryValue('[data-tk-trans]',transportChoice()==='none'?(noTransport.checked?'None':''):'To be quoted','Not chosen');
     $('[data-tk-tot]').textContent=rupees(s.total);
     $('[data-tk-tot]').classList.toggle('price-pending',s.total===null);
@@ -815,8 +815,25 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     mobileSummary.showModal();
     $('[data-sum-close]').focus();
   });
-  $('[data-sum-close]').addEventListener('click',()=>mobileSummary.close());
+  let summaryExit;
+  function closeSummary(){
+    if(!mobileSummary.open||summaryExit)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches||!mobileSummary.animate){
+      mobileSummary.close();
+      return;
+    }
+    summaryExit=mobileSummary.animate([{transform:getComputedStyle(mobileSummary).transform},{transform:'translateY(100%)'}],
+      {duration:380,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});
+    summaryExit.finished.then(()=>mobileSummary.close(),()=>{});
+  }
+  $('[data-sum-close]').addEventListener('click',closeSummary);
+  mobileSummary.addEventListener('cancel',event=>{
+    event.preventDefault();
+    closeSummary();
+  });
   mobileSummary.addEventListener('close',()=>{
+    summaryExit?.cancel();
+    summaryExit=null;
     desktopSummary.prepend(ticket);
     if(summaryViewport.matches)summaryOpener.focus();
   });

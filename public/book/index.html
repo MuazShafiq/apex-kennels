@@ -484,8 +484,7 @@
               </button>
               <div class="st-b" id="booking-step-3" hidden>
                 <p class="st-lede">
-                  Pickup and drop-off are available in Islamabad and Rawalpindi
-                  only.
+                  Islamabad and Rawalpindi only.
                 </p>
                 <div class="sum-err" data-sum-err role="alert" hidden>
                   Some answers need attention.
@@ -541,12 +540,11 @@
 
                 <div class="gate" id="pickup-location" hidden>
                   <div class="gate-h">
-                    <h3>Pickup gate</h3>
+                    <h3>Pickup point</h3>
                     <span class="gs" id="gate-state">Not set</span>
                   </div>
                   <p class="gp">
-                    The exact entrance our vehicle should stop at. Not a street,
-                    area or building name.
+                    Pin the exact entrance where our vehicle stops.
                   </p>
                   <div>
                     <div class="methods">
@@ -575,7 +573,7 @@
                             <path d="M9 4v14M15 6v14"></path></svg></span
                         ><span
                           ><b>Choose on map</b
-                          ><small>Move the pin onto your gate</small></span
+                          ></span
                         >
                       </button>
                       <button type="button" class="m-gps" id="locate">
@@ -596,7 +594,7 @@
                       </button>
                     </div>
                     <div class="f linkrow" data-f="pickupLink">
-                      <label for="maps-link">Google Maps link or coordinates</label>
+                      <label for="maps-link">Or paste a Google Maps pin</label>
                       <div class="lk">
                         <input
                           id="maps-link"
@@ -692,20 +690,18 @@
                       aria-hidden="true"
                     ></span
                     ><span
-                      ><b>Drop-off at the same gate</b><br />We bring your dog
-                      back to the pickup gate.</span
+                      ><b>Drop off at the same point</b></span
                     ></label
                   >
                 </div>
 
                 <div class="gate" id="dropoff-location" hidden>
                   <div class="gate-h">
-                    <h3>Drop-off gate</h3>
+                    <h3>Drop-off point</h3>
                     <span class="gs" id="dropoff-gate-state">Not set</span>
                   </div>
                   <p class="gp">
-                    Where we bring your dog after the stay. The exact entrance,
-                    not a street or area.
+                    Pin the exact entrance where our vehicle stops.
                   </p>
                   <div>
                     <div class="methods">
@@ -734,7 +730,7 @@
                             <path d="M9 4v14M15 6v14"></path></svg></span
                         ><span
                           ><b>Choose on map</b
-                          ><small>Move the pin onto your gate</small></span
+                          ></span
                         >
                       </button>
                       <button type="button" class="m-gps" id="dropoff-locate">
@@ -754,21 +750,9 @@
                         >Use my current location
                       </button>
                     </div>
-                    <details class="how" id="dropoff-google-gate">
-                      <summary>How to copy your gate’s pin</summary>
-                      <ol>
-                        <li>Open Google Maps and find your home.</li>
-                        <li>
-                          Zoom in, then touch and hold your vehicle gate until a
-                          red pin drops.
-                        </li>
-                        <li>Tap Share, then Copy link.</li>
-                        <li>Come back here and paste it above.</li>
-                      </ol>
-                    </details>
                     <div class="f linkrow" data-f="dropoffLink">
                       <label for="dropoff-maps-link"
-                        >Google Maps link or coordinates</label
+                        >Or paste a Google Maps pin</label
                       >
                       <div class="lk">
                         <input
@@ -804,6 +788,18 @@
                       </div>
                       <p class="f-err" hidden></p>
                     </div>
+                    <details class="how" id="dropoff-google-gate">
+                      <summary>How to copy your gate’s pin</summary>
+                      <ol>
+                        <li>Open Google Maps and find your home.</li>
+                        <li>
+                          Zoom in, then touch and hold your vehicle gate until a
+                          red pin drops.
+                        </li>
+                        <li>Tap Share, then Copy link.</li>
+                        <li>Come back here and paste it above.</li>
+                      </ol>
+                    </details>
                   </div>
                   <p
                     class="gate-status"
@@ -851,8 +847,7 @@
                 </div>
 
                 <p class="hint transport-note">
-                  Transport is quoted separately after we review the route to
-                  your selected gate.
+                  Transport is quoted separately.
                 </p>
                 <div class="nav-row">
                   <button type="button" class="back" data-prev="3">
@@ -1545,10 +1540,6 @@
                 >
                   <path d="m5 12 5 5 9-10"></path></svg
                 ><span data-package-copy></span>
-              </p>
-              <p class="tk-note">
-                Your request is subject to availability. Transport, if
-                requested, is quoted separately.
               </p>
             </div>
             <nav class="plist" aria-label="Booking steps">

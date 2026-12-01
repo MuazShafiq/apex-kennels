@@ -447,7 +447,7 @@ body {
   padding: 0 clamp(18px, 2.2cqw, 30px) clamp(22px, 2.4cqw, 30px);
 }
 .bk .st-lede {
-  margin: -6px 0 22px 50px;
+  margin: 6px 0 22px 50px;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink2);
@@ -554,6 +554,16 @@ body {
   font-size: 14px;
   font-weight: 600;
   color: var(--err);
+}
+
+.bk .f-err::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--err);
 }
 
 .bk .bad .in {
@@ -1637,16 +1647,22 @@ body {
 .bk .ticket::before {
   content: "";
   position: absolute;
-  right: -60px;
-  top: -40px;
-  width: 300px;
-  height: 240px;
-  background: url(/site/v106/raven-mosaic.webp) 50% 50% / cover;
+  right: 0;
+  top: 0;
+  width: 360px;
+  height: 280px;
+  background: url(/book/summary-grain.webp) 100% 0 / 100% 100% no-repeat;
   mix-blend-mode: screen;
-  opacity: 0.35;
-  -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
-  mask-image: radial-gradient(closest-side, #000, transparent);
+  opacity: 0.8;
   pointer-events: none;
+}
+@container bk (max-width:1079px) {
+  .bk .summary-dialog .ticket::before {
+    right: -40px;
+    top: -20px;
+    width: min(100%, 560px);
+    height: 440px;
+  }
 }
 .bk .ticket > * {
   position: relative;
@@ -1744,12 +1760,6 @@ body {
   color: #8fa6b2;
   text-decoration: line-through;
   text-decoration-color: rgba(255, 77, 85, 0.8);
-}
-.bk .tk-note {
-  margin-top: 16px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #a9bcc6;
 }
 .bk .tk-pkg {
   display: flex;
@@ -2721,6 +2731,10 @@ body.gate-map-open {
   inset:0; width:100%; height:100dvh; max-height:100dvh;
   margin:0; padding:0; border-radius:0; background:#0d0507; color:#eef6fa;
 }
+@media (prefers-reduced-motion:no-preference) {
+  .bk .summary-dialog[open] {animation:summary-enter .38s cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes summary-enter {from {transform:translateY(100%)} to {transform:translateY(0)}}
 .bk .summary-dialog .ticket {
   min-height:100dvh; border-radius:0; box-shadow:none;
   padding:calc(30px + env(safe-area-inset-top)) max(var(--hpad),env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--hpad),env(safe-area-inset-left));

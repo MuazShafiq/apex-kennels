@@ -106,6 +106,7 @@ const deps={
 reset();
 let origin;
 const errors=[];
+const issuedPdfResponses=[];
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url??'/',origin);
@@ -123,7 +124,9 @@ const server=createServer(async(req,res)=>{
           isSynthetic:false,cameraCageRequested:false,pickupDropoffRequested:false}:null;
       },
     });
-    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(url.pathname==='/staff/invoices/pdf'&&response.ok)issuedPdfResponses.push(bytes);
+    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(bytes);
   }catch(error){errors.push(error);res.writeHead(500);res.end('Synthetic test server failure');}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -195,12 +198,15 @@ try{
     const previewPage=await context.newPage();
     await previewPage.setViewportSize({width,height:900});
     const bookingUrl=origin+'/staff/booking?id='+fixture.snapshot.booking.id+'&tab=estimate';
+    const beforePreview=issuedPdfResponses.length;
     const pdfResponse=previewPage.waitForResponse(response=>new URL(response.url()).pathname==='/staff/invoices/pdf');
     await previewPage.goto(bookingUrl);
     const canvas=previewPage.locator('.estimate-pdf-preview canvas');
     await previewPage.locator('.estimate-pdf-preview').scrollIntoViewIfNeeded();
     await canvas.waitFor({timeout:10000});
-    assert.deepEqual(new Uint8Array(await (await pdfResponse).body()),bytes);
+    assert.equal((await pdfResponse).status(),200);
+    assert.equal(issuedPdfResponses.length,beforePreview+1);
+    assert.deepEqual(new Uint8Array(issuedPdfResponses.at(beforePreview)),bytes);
     assert(await canvas.evaluate(el=>{
       const pixels=el.getContext('2d').getImageData(Math.floor(el.width/2),0,1,el.height).data;
       const top=Math.floor(el.height*.09)*4,body=Math.floor(el.height*.71)*4;

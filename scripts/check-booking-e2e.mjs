@@ -162,6 +162,7 @@ try{
     assert.equal(summarySize.width,320);
     assert(await fallback.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),'Unavailable rate must fit small summary');
     await fallback.page.locator('[data-sum-close]').click();
+  await fallback.page.locator('#mobile-summary').waitFor({state:'hidden'});
     await fallback.page.locator('#transport-none').check();
     await submitRequest(fallback.page);
     await fallback.page.locator('#complete').waitFor({state:'visible'});
@@ -276,6 +277,7 @@ try{
   assert.equal(await first.page.locator('#mobile-summary').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   const headingHeight=(await mobileHeading.boundingBox()).height;
   await first.page.locator('[data-sum-close]').click();
+  await first.page.locator('#mobile-summary').waitFor({state:'hidden'});
   const secondDogName=dog.locator('[name="dog2-petName"]');
   const longName='SyntheticDogWithAnUnbrokenNameLongEnoughToWrap';
   await secondDogName.fill(longName);
@@ -284,6 +286,7 @@ try{
   assert.ok((await mobileHeading.boundingBox()).height>headingHeight);
   assert.equal(await mobileHeading.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await first.page.locator('[data-sum-close]').click();
+  await first.page.locator('#mobile-summary').waitFor({state:'hidden'});
   await secondDogName.fill('Synthetic Dog Two');
   await first.page.setViewportSize({width:1440,height:900});
   const desktopHeading=first.page.locator('[data-side] [data-tk-name]');
@@ -358,6 +361,7 @@ try{
   assert.equal(await singleTicketName.innerText(),longSingleName+'.');
   assert.equal(await singleTicketName.locator('.pt').count(),1);
   await second.page.locator('[data-sum-close]').click();
+  await second.page.locator('#mobile-summary').waitFor({state:'hidden'});
   await second.page.setViewportSize({width:1440,height:900});
   await singleTicketName.waitFor({state:'visible'});
   assert.equal(await singleTicketName.innerText(),longSingleName+'.');

@@ -943,7 +943,7 @@ try{
   await phoneMap.page.locator('#map-confirm').click();
   await phoneMap.page.locator('#gate-picker').waitFor({state:'hidden'});
   assert.match(await phoneMap.page.locator('#coordinate-status').innerText(),/gate confirmed/i);
-  assert.equal(await phoneMap.page.locator('#choose-map').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await phoneMap.page.locator('#change-gate').evaluate(el=>el===document.activeElement),true);
   assert.deepEqual(phoneMap.errors,[]);
   await phoneMap.page.close();
   console.log('Real mobile MapLibre remained idle for 1.2 seconds and confirmed a tapped gate; basemap data synthetic.');

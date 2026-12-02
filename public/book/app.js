@@ -77,6 +77,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const choose=document.getElementById(prefix+'choose-map');
     const review=document.getElementById(prefix+'gate-review');
     const confirm=document.getElementById(prefix+'confirm-gate');
+    const change=document.getElementById(prefix+'change-gate');
     const card=document.getElementById(prefix+'gate-card');
     const state=document.getElementById(prefix+'gate-state');
     const coordinates=document.getElementById(prefix+'gate-coordinates');
@@ -99,15 +100,17 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       card.hidden=!candidate;
       confirmed.hidden=!point;
       confirmedNote.hidden=!point;
-      if(point&&choose.parentNode===primaryAction){
-        confirmed.parentNode.insertBefore(choose,document.getElementById(prefix+'change-gate'));
+      if(candidate&&choose.parentNode===primaryAction){
+        confirmed.parentNode.insertBefore(choose,change);
         choose.classList.add('tl');
         primaryLabel.textContent='Adjust on map';
-      }else if(!point&&choose.parentNode!==primaryAction){
+      }else if(!candidate&&choose.parentNode!==primaryAction){
         primaryAction.prepend(choose);
         choose.classList.remove('tl');
         primaryLabel.textContent=chooseLabel;
       }
+      choose.hidden=!!point;
+      link.hidden=!point;
       methods.hidden=!!point;
       card.classList.toggle('ok',!!point);
       state.classList.toggle('ok',!!point);
@@ -130,7 +133,6 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       setReview(fallbackCandidate);
       setStatus(title+' pin found. Check it, then confirm this gate.','found');
       link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(candidate.latitude+','+candidate.longitude);
-      link.hidden=false;
       coordinates.textContent=candidate.latitude.toFixed(5)+', '+candidate.longitude.toFixed(5);
       sourceText.textContent=sourceLabels[source]||source||'Selected pin';
       renderCandidate();
@@ -151,21 +153,32 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       openGoogle:()=>{google.open=true;input.focus();},
       invalidate:()=>{input.value='';clear(gateMessages.moved);},
       focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
-      cancelPending:()=>{version++;},
+      restoreMapFocus:()=> (point?change:choose).focus(),
+      cancelPending:()=>{version++;control.onCancelSearch?.();},
       // A searched place only positions the map; the customer still pins and confirms the gate.
-      openNear:(latitude,longitude)=>{
+      openNear:(latitude,longitude,intent)=>{
         version++;uncommitted=false;input.value='';clear(gateMessages.searchNear);
-        mapStart={latitude,longitude,search:true};gateMap.open(control);
+        mapStart={latitude,longitude,search:true};gateMap.open(control,intent);
       },
-      say:(text,tone)=>{version++;uncommitted=false;clear(text,tone);},
+      beginSearch:()=>{
+        const requestVersion=++version;
+        const intent=gateMap.userIntent();
+        uncommitted=false;clear(gateMessages.searching,'busy');
+        return {intent,isCurrent:()=>requestVersion===version&&gateMap.hasIntent(intent)&&!control.slot.closest('[hidden]')};
+      },
+      say:setStatus,
+      onCancelSearch:null,
       onReset:null,
-      reset:()=>{version++;uncommitted=false;input.value='';clear();control.onReset?.();}
+      reset:(focus=false)=>{
+        version++;uncommitted=false;input.value='';clear();
+        if(!control.onReset?.(focus)&&focus)control.openGoogle();
+      }
     };
-    confirm.addEventListener('click',confirmCandidate);
-    const openMap=()=>{version++;gateMap.open(control);};
+    confirm.addEventListener('click',()=>{confirmCandidate();change.focus();});
+    const openMap=()=>{control.cancelPending();gateMap.open(control);};
     choose.addEventListener('click',openMap);
-    document.getElementById(prefix+'change-gate').addEventListener('click',()=>{
-      gateMap.closeFor(control);control.reset();control.openGoogle();
+    change.addEventListener('click',()=>{
+      gateMap.closeFor(control);control.reset(true);
     });
     async function resolve(value,requestVersion,intent){
       try{
@@ -199,7 +212,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     input.addEventListener('input',event=>{
       const pasted=pastePending||event.inputType==='insertFromPaste';
       pastePending=false;
-      version++;gateMap.closeFor(control);gateMap.userIntent();
+      control.cancelPending();gateMap.closeFor(control);gateMap.userIntent();
       uncommitted=true;
       // Numeric input can preview a local candidate without opening a map or
       // stealing focus. Every subsequent edit still invalidates confirmation.
@@ -219,9 +232,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     input.addEventListener('change',readInput);
     locate.addEventListener('click',()=>{
-      version++;uncommitted=false;gateMap.closeFor(control);input.value='';
+      control.cancelPending();uncommitted=false;gateMap.closeFor(control);input.value='';
+      gateMap.userIntent();
       if(!navigator.geolocation){clear(gateMessages.gpsNone,'err');return;}
-      const requestVersion=version;gateMap.userIntent();clear('Finding your location…','busy');
+      const requestVersion=version;clear('Finding your location…','busy');
       navigator.geolocation.getCurrentPosition(result=>{
         if(requestVersion===version)setCandidate(result.coords.latitude,result.coords.longitude,'Current location');
       },error=>{
@@ -292,7 +306,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       if(active){
         active.showFallbackReview(true);
         active.choose.setAttribute('aria-expanded','false');
-        if(restoreFocus)active.choose.focus();
+        if(restoreFocus)active.restoreMapFocus();
       }
     }
     async function open(control,intent){
@@ -374,7 +388,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     panel.addEventListener('cancel',event=>{event.preventDefault();close();});
     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
     confirm.addEventListener('click',()=>{if(!confirm.disabled&&active){active.confirm();close();}});
-    return {open,userIntent:()=>++intentVersion,closeFor:control=>{if(active===control)close(false,false);},closeHidden:()=>{if(active&&active.slot.closest('[hidden]'))close(false);}};
+    return {open,userIntent:()=>++intentVersion,hasIntent:intent=>intent===intentVersion,closeFor:control=>{if(active===control)close(false,false);},closeHidden:()=>{if(active&&active.slot.closest('[hidden]'))close(false);}};
   })();
   function displayTransport(){
     const pickupOn=pickupRequested.checked,dropoffOn=dropoffRequested.checked;
@@ -414,7 +428,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   function field(data,name){return String(data.get(name)||'').trim();}
   function optional(data,name){return field(data,name)||undefined;}
   const extraDogs=[];
-  let dogSequence=0;
+  let dogSequence=0,removedDog=null;
   const dogBody=$('#booking-step-2');
   const careBody=$('#booking-step-4');
   const dogGrid=$('.grid',dogBody);
@@ -456,8 +470,66 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     addDog.disabled=extraDogs.length>=3;
   }
 
+  function clearDogUndo(){
+    if(!removedDog)return;
+    clearTimeout(removedDog.timer);
+    removedDog.row.remove();
+    removedDog=null;
+  }
+
+  function removeDog(dog,remove){
+    clearDogUndo();
+    const {prefix,identity,care}=dog;
+    const index=extraDogs.indexOf(dog);
+    const name=field(new FormData(form),prefix+'petName')||'Dog '+(index+2);
+    const careAfter=care.nextSibling;
+    const row=document.createElement('div');
+    row.className='dog-undo';
+    row.innerHTML='<span class="dog-undo-text" role="status"><span class="dog-undo-tag" aria-hidden="true"></span><span><b></b> removed from this request.</span></span>'
+      +'<button type="button" class="dog-undo-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>'
+      +'<i class="dog-undo-progress" aria-hidden="true"></i>';
+    $('.dog-undo-tag',row).textContent='DOG '+(index+2);
+    $('b',row).textContent=name;
+    const button=$('button',row);
+    button.setAttribute('aria-label','Undo removal of '+name);
+    extraDogs.splice(index,1);
+    identity.replaceWith(row);
+    care.remove();
+    refreshDogs();
+    updateSummary();
+    showErrors(1,{});
+    const removal={row,remaining:12000,started:0,timer:null};
+    removedDog=removal;
+    function pause(){
+      if(removal.timer===null)return;
+      clearTimeout(removal.timer);
+      removal.timer=null;
+      removal.remaining-=performance.now()-removal.started;
+    }
+    function resume(){
+      if(removedDog!==removal||removal.timer!==null||row.matches(':hover,:focus-within'))return;
+      removal.started=performance.now();
+      removal.timer=setTimeout(clearDogUndo,Math.max(0,removal.remaining));
+    }
+    row.addEventListener('mouseenter',pause);
+    row.addEventListener('focusin',pause);
+    row.addEventListener('mouseleave',resume);
+    row.addEventListener('focusout',()=>queueMicrotask(resume));
+    button.addEventListener('click',()=>{
+      row.before(identity);
+      careBody.insertBefore(care,careAfter);
+      extraDogs.splice(index,0,dog);
+      clearDogUndo();
+      updateSummary();
+      remove.focus();
+    });
+    resume();
+    button.focus();
+  }
+
   addDog.addEventListener('click',()=>{
     if(extraDogs.length>=3)return;
+    clearDogUndo();
     const prefix='dog'+(++dogSequence)+'-';
     const identity=document.createElement('section');
     const care=cloneDogFields(primaryCare,prefix);
@@ -475,15 +547,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     careBody.insertBefore(care,$('.nav-row',careBody));
     const dog={prefix,identity,care,heading,careHeading};
     extraDogs.push(dog);
-    remove.addEventListener('click',()=>{
-      extraDogs.splice(extraDogs.indexOf(dog),1);
-      identity.remove();
-      care.remove();
-      refreshDogs();
-      updateSummary();
-      showErrors(1,{});
-      addDog.focus();
-    });
+    remove.addEventListener('click',()=>removeDog(dog,remove));
     refreshDogs();
     updateSummary();
     $('input',grid).focus();
@@ -563,6 +627,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   const complete=$('#complete');
   let receiptStage=$('.plq-stage',complete);
   const expandedStage=receiptStage;
+  const expandedFigure=$('figure',expandedStage);
   const approvedStage=$('#approved-receipt-plaque').content.firstElementChild.cloneNode(true);
   for(const stage of [expandedStage,approvedStage])mountPlaqueLighting($('[data-plaque]',stage));
   const sendLabel=$('[data-send-l]',submit);
@@ -739,7 +804,8 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         phone:'Add your phone number.',
         emergencyContactPhone:'Add an emergency contact number.',
         ownerAddress:'Add your home address.',
-        termsAccepted:'Please read and accept the boarding terms.'
+        termsAccepted:'Please read and accept the boarding terms.',
+        whatsappServiceOptIn:'Agree to receive booking updates and your approved invoice on WhatsApp.'
       });
       if(!errors.phone&&field(data,'phone').replace(/\D/g,'').length<10)errors.phone='That number looks too short.';
       if(form.elements.email.validity.typeMismatch)errors.email='Check the email address, or leave it blank.';
@@ -894,41 +960,69 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
   function showConfirmation(booking,s,transport){
-    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
+    const dogs=[booking,...(booking.additionalDogs||[])];
+    const names=dogs.map(dog=>dog.petName);
+    const multi=dogs.length>1;
     const useApproved=names.length===1&&Array.from(names[0]).length<=10;
     const nextStage=useApproved?approvedStage:expandedStage;
     if(receiptStage!==nextStage){receiptStage.replaceWith(nextStage);receiptStage=nextStage;}
     complete.classList.toggle('receipt-approved',useApproved);
-    const plaque=$('[data-plaque]',receiptStage);
+    $$('.extra-receipt-plaque',expandedStage).forEach(figure=>figure.remove());
+    receiptStage.classList.toggle('receipt-plaques',multi);
     const space=!extraDogs.length&&s.space==='no'?'Standard':s.spaceSummary;
     const receipt={
       '[data-d-r1]':dateFormat.format(s.start).replaceAll(',','')+' – '+dateFormat.format(s.end).replaceAll(',','')
         +' · '+billedDays(s.days),
       '[data-d-r2]':space,
       '[data-d-r3]':transport,
-      '[data-d-r4]':rupees(s.total),
-      '[data-d-space]':space,
-      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Boarding',
-      '[data-np-date]':(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase(),
-      '[data-d-days]':billedDays(s.days)
+      '[data-d-r4]':rupees(s.total)
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
-    plaque.classList.toggle('pq-multiple',names.length>1);
-    plaque.classList.toggle('pq-compact',!useApproved&&names.length===1&&Array.from(names[0]).length<=30);
-    const engravingSlot=$('[data-np-name]',plaque);
-    if(useApproved)engravingSlot.textContent=names[0].toLocaleUpperCase();
-    else engravingSlot.replaceChildren(...names.map(name=>{
-      const engraving=document.createElement('span');
-      engraving.className='np-n';
-      engraving.textContent=name.toLocaleUpperCase();
-      return engraving;
-    }));
+    const roster=$('[data-d-roster]',complete);
+    $('[data-d-roster-row]',complete).hidden=!multi;
+    roster.replaceChildren();
+    const date=(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase();
+    const figures=dogs.map((dog,index)=>{
+      const camera=dog.details.cameraCageRequested===true;
+      if(multi){
+        const row=document.createElement('li');
+        const name=document.createElement('span');
+        name.textContent=dog.petName;
+        const spaceTag=document.createElement('small');
+        spaceTag.classList.toggle('camera',camera);
+        spaceTag.textContent=camera?'Camera':'Standard';
+        row.append(name,spaceTag);
+        roster.append(row);
+      }
+      const figure=index?expandedFigure.cloneNode(true):$('figure',receiptStage);
+      if(index){
+        figure.classList.add('extra-receipt-plaque');
+        receiptStage.append(figure);
+      }
+      const plaque=$('[data-plaque]',figure);
+      if(index)mountPlaqueLighting(plaque);
+      plaque.classList.toggle('pq-compact',!useApproved&&Array.from(dog.petName).length<=30);
+      $('[data-d-space]',figure).textContent=camera?'Camera cage':'Standard';
+      $('[data-d-sub]',figure).textContent=camera?'24/7 CCTV':'Boarding';
+      $('[data-np-date]',figure).textContent=date;
+      $('[data-d-days]',figure).textContent=billedDays(s.days);
+      const engravingSlot=$('[data-np-name]',figure);
+      if(useApproved)engravingSlot.textContent=dog.petName.toLocaleUpperCase();
+      else {
+        const name=document.createElement('span');
+        name.className='np-n';
+        name.textContent=dog.petName.toLocaleUpperCase();
+        engravingSlot.replaceChildren(name);
+      }
+      return engravingSlot;
+    });
     formView.hidden=true;
     complete.hidden=false;
     document.body.classList.add('sent');
     complete.focus({preventScroll:true});
     complete.scrollIntoView({block:'start'});
     if(useApproved){
+      const engravingSlot=figures[0];
       const plate=engravingSlot.parentElement;
       const fit=()=>{
         let size=6.1;
@@ -942,6 +1036,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   }
 
   $('[data-restart]',complete).addEventListener('click',()=>{
+    clearDogUndo();
     form.reset();
     for(const dog of extraDogs.splice(0)){dog.identity.remove();dog.care.remove();}
     refreshDogs();
@@ -1059,13 +1154,18 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       return {control,pre,box,or:document.getElementById(pre+'place-or'),methods:box.parentNode.querySelector('.methods'),
         slot:document.getElementById(pre+'place-search-slot'),card:document.getElementById(pre+'place-card'),
         cardSlot:document.getElementById(pre+'place-card-slot'),hint:document.getElementById(pre+'place-hint'),
-        again:document.getElementById(pre+'place-again'),seq:0,lib:null};
+        again:document.getElementById(pre+'place-again'),cancelDetails:null,lib:null};
     });
     function fallback(say){
       if(failed)return;failed=true;
       for(const g of gates){
+        const restoreFocus=g.box.contains(document.activeElement);
+        const wasPending=!!g.cancelDetails;
+        resetCard(g);
         g.box.hidden=true;g.or.hidden=true;g.methods.classList.remove('alt');
-        if(say&&!g.control.candidate()&&!g.control.point())g.control.say(gateMessages.searchDown);
+        if(say&&(wasPending||!g.control.candidate()&&!g.control.point()&&!g.control.mapStart()))
+          g.control.say(gateMessages.searchDown);
+        if(restoreFocus)g.control.choose.focus();
       }
     }
     function loadMaps(key){
@@ -1082,38 +1182,50 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       });
     }
     function resetCard(g){
-      g.seq++;g.card.hidden=true;g.card.classList.remove('bad');g.cardSlot.replaceChildren();g.hint.hidden=false;
+      g.cancelDetails?.();g.cancelDetails=null;g.card.hidden=true;g.card.classList.remove('bad');g.cardSlot.replaceChildren();g.hint.hidden=false;
     }
     function mount(g){
       const field=new g.lib.BasicPlaceAutocompleteElement({includedRegionCodes:['pk'],locationRestriction:RESTRICT});
       field.setAttribute('aria-labelledby',g.pre+'place-search-label');
-      field.addEventListener('gmp-select',event=>select(g,event));
+      field.addEventListener('gmp-select',event=>{if(field.parentNode===g.slot&&!failed)select(g,event);});
+      field.addEventListener('input',()=>g.control.onCancelSearch?.());
+      field.addEventListener('gmp-error',()=>{if(field.parentNode===g.slot)fallback(true);});
       g.slot.replaceChildren(field);
       return field;
     }
     function select(g,event){
       const id=event?.place?.id||event?.placePrediction?.toPlace?.()?.id;
       if(!id)return;
-      resetCard(g);const seq=g.seq;
-      g.control.say(gateMessages.searching,'busy');
+      resetCard(g);
+      const {intent,isCurrent}=g.control.beginSearch();
       const details=document.createElement('gmp-place-details-compact');
       details.setAttribute('orientation','horizontal');
-      details.setAttribute('truncation-preferred','');
       const request=document.createElement('gmp-place-details-place-request');
       request.setAttribute('place',id);
       details.append(request,document.createElement('gmp-place-standard-content'));
-      const fail=()=>{if(seq===g.seq)g.control.say(gateMessages.searchFail,'err');};
+      const lifecycle=new AbortController();
+      function stop(){clearTimeout(timer);lifecycle.abort();}
+      function finish(){
+        const current=isCurrent();
+        stop();g.cancelDetails=null;
+        if(!current){resetCard(g);g.control.say('');}
+        return current;
+      }
+      function fail(){
+        if(finish())g.control.say(gateMessages.searchFail,'err');
+      }
       const timer=setTimeout(fail,10000);
-      details.addEventListener('gmp-error',()=>{clearTimeout(timer);fail();},{once:true});
+      g.cancelDetails=stop;
+      details.addEventListener('gmp-error',fail,{signal:lifecycle.signal});
       details.addEventListener('gmp-load',()=>{
-        clearTimeout(timer);if(seq!==g.seq)return;
+        if(!finish())return;
         const location=details.place?.location;
         const latitude=typeof location?.lat==='function'?location.lat():location?.lat;
         const longitude=typeof location?.lng==='function'?location.lng():location?.lng;
-        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){fail();return;}
+        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){g.control.say(gateMessages.searchFail,'err');return;}
         if(!inServiceArea(latitude,longitude)){g.card.classList.add('bad');g.control.say(gateMessages.searchOut,'err');return;}
-        g.control.openNear(latitude,longitude);
-      },{once:true});
+        g.control.openNear(latitude,longitude,intent);
+      },{signal:lifecycle.signal});
       g.cardSlot.append(details);g.card.hidden=false;g.hint.hidden=true;
     }
     async function start(key){
@@ -1127,7 +1239,16 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         for(const g of gates){
           g.lib=lib;mount(g);
           g.again.addEventListener('click',()=>{resetCard(g);g.control.say('');mount(g).focus?.();});
-          g.control.onReset=()=>{resetCard(g);mount(g);};
+          g.control.onReset=focus=>{
+            resetCard(g);
+            if(failed)return false;
+            const field=mount(g);
+            if(focus)field.focus();
+            return true;
+          };
+          g.control.onCancelSearch=()=>{
+            if(g.cancelDetails){resetCard(g);g.control.say('');}
+          };
           g.box.hidden=false;g.or.hidden=false;g.methods.classList.add('alt');
         }
       }catch{fallback(true);}

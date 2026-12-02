@@ -101,6 +101,9 @@ html{scrollbar-width:thin;scrollbar-color:#6A5D62 #0E0809}
 @container hero (aspect-ratio < 1){
  .site .stage{display:none}
  .site .plate-p{display:block}
+ /* the shepherd sits below the wordmark on narrow screens: the plate drops by --ptop and fades in from the night */
+ .site .cine-cam{--ptop:clamp(0px,calc(150px - 22cqw),64px)}
+ .site .plate-p,.site .cine-cam .shep-p{top:var(--ptop);height:calc(100% - var(--ptop));-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 76px);mask-image:linear-gradient(180deg,transparent 0,#000 76px)}
  .site .grain-p{display:block}
  .site .scrim{background:linear-gradient(180deg,rgba(7,7,8,0) 40%,rgba(7,7,8,.75) 64%,#070708 92%)}
  .site .hero-in{width:auto}
@@ -171,15 +174,22 @@ html{scrollbar-width:thin;scrollbar-color:#6A5D62 #0E0809}
 /* ---------- menu sheet ---------- */
 .site .sheet{position:fixed;z-index:60;inset:0;background:#0E0809;color:#fff;display:flex;flex-direction:column;padding:20px var(--hpad) 28px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .site .sheet[hidden]{display:none}
-.site .sheet::before{content:"";position:absolute;inset:0;background:url(/site/v106/menu-mosaic.webp) 0 0/420px auto;mix-blend-mode:screen;opacity:.5;-webkit-mask-image:radial-gradient(90% 60% at 100% 100%,#000,transparent 70%);mask-image:radial-gradient(90% 60% at 100% 100%,#000,transparent 70%);pointer-events:none}
+.site .sheet::before{content:"";position:absolute;inset:0;background:url(/site/v106/menu-mosaic.webp) 100% 100%/max(100%,420px) auto no-repeat;mix-blend-mode:screen;opacity:.5;-webkit-mask-image:radial-gradient(90% 60% at 100% 100%,#000,transparent 70%);mask-image:radial-gradient(90% 60% at 100% 100%,#000,transparent 70%);pointer-events:none}
 .site .sheet-top{position:relative;display:flex;align-items:center;justify-content:space-between}
 .site .sheet nav{position:relative;display:flex;flex-direction:column;margin-top:22px}
 .site .sheet nav a{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 4px;font-size:clamp(30px,10cqw,40px);font-weight:900;letter-spacing:-.045em;line-height:1.05;white-space:nowrap;border-bottom:1px solid rgba(191,227,244,.12);border-radius:6px}
 .site .sheet nav a span{flex:none;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--powder)}
 .site .sheet .cta-m{width:calc(100% - 12px);margin:0 6px}
+/* the menu arrives: the sheet settles in, then its four rows follow in sequence. One speckle plate, never tiled. */
+.site .sheet{transition:opacity .22s ease,transform .34s cubic-bezier(.2,.7,.2,1)}
+@starting-style{.site .sheet:not([hidden]){opacity:0;transform:translate3d(0,12px,0)}}
+@keyframes apxRow{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
+.site .sheet:not([hidden]) nav a,.site .sheet:not([hidden]) .sheet-foot{animation:apxRow .46s cubic-bezier(.2,.7,.2,1) both}
+.site .sheet:not([hidden]) nav a:nth-child(2){animation-delay:.04s}.site .sheet:not([hidden]) nav a:nth-child(3){animation-delay:.08s}.site .sheet:not([hidden]) nav a:nth-child(4){animation-delay:.12s}.site .sheet:not([hidden]) .sheet-foot{animation-delay:.16s}
+@media (prefers-reduced-motion:reduce){.site .sheet{transition:none}.site .sheet:not([hidden]) nav a,.site .sheet:not([hidden]) .sheet-foot{animation:none}}
 @container site (max-width:319px){.site .sheet nav a{flex-wrap:wrap;gap:2px 12px;white-space:normal;font-size:28px}.site .sheet nav a span{flex:1 0 100%}}
 .site .sheet-foot{position:relative;margin-top:auto;padding-top:24px;display:flex;flex-direction:column;gap:16px}
-.site .sheet-soc{display:flex;gap:10px}
+.site .sheet-soc{display:flex;gap:10px;padding:0 6px}
 .site .sheet-soc a{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(191,227,244,.2);color:#DCE8EE}
 
 /* ---------- sections ---------- */
@@ -537,12 +547,29 @@ html{scrollbar-width:thin;scrollbar-color:#6A5D62 #0E0809}
 /* V11.1 paw refinement: the Apex track pressed into the Request band's Raven, beside "We confirm before anything is booked." Deboss, not wax: the band is a surface, nothing has been sent yet. */
 .site .req .next{position:relative}
 .site .req-seal{position:absolute;left:440px;bottom:-52px;width:clamp(116px,10cqw,148px);aspect-ratio:714/847;background:url(/site/v106/paw-deboss-raven.webp) 50% 50%/100% 100% no-repeat;transform:rotate(-6deg);pointer-events:none}
-@container site (max-width:699px){.site .req-seal{position:relative;left:auto;bottom:auto;display:block;width:104px;margin:20px 0 0 40px}}
+@container site (max-width:699px){.site .req-seal{position:relative;left:auto;bottom:auto;display:block;width:80px;margin:-44px 6px -8px auto}
+ /* phone Request: the pigment is a soft corner of light, not a rectangle; the seal is pressed into it beside the last step; the CTA follows closely */
+ .site .req{padding:84px 0 72px}
+ .site .req::after{width:100%;height:78%;background-position:100% 100%;background-size:auto 100%;-webkit-mask-image:radial-gradient(130% 92% at 100% 100%,#000 30%,rgba(0,0,0,.55) 58%,transparent 86%);mask-image:radial-gradient(130% 92% at 100% 100%,#000 30%,rgba(0,0,0,.55) 58%,transparent 86%)}
+ .site .req-grid{gap:30px}
+ .site .req .cut{margin-bottom:26px}}
 
 /* V11 paw refinement: one trace crosses from Boarding into Camera cage, Raven earth on Mist, Powder chalk on Raven. */
 .site .paw-trail{position:absolute;left:0;right:0;height:10.5cqw;pointer-events:none;z-index:0}
 .site .boarding .paw-trail{bottom:0}
 .site .cam .paw-trail{top:0}
+/* phone trail: the desktop steps are laid out in cqw and collapse into a clump below 700px. Six smaller prints on
+   their own px stride, crossing the Boarding / Camera cage edge at the same heading as desktop. */
+@container site (max-width:699px){
+ .site .paw-trail{height:100px}
+ .site .paw-trail span{width:24px!important}
+ .site .boarding .paw-trail span:nth-child(1){left:9%!important;top:20px!important}
+ .site .boarding .paw-trail span:nth-child(2){left:19%!important;top:44px!important}
+ .site .boarding .paw-trail span:nth-child(3){left:28%!important;top:78px!important}
+ .site .cam .paw-trail span:nth-child(1){left:38%!important;top:16px!important}
+ .site .cam .paw-trail span:nth-child(2){left:47%!important;top:50px!important}
+ .site .cam .paw-trail span:nth-child(3){left:57%!important;top:74px!important}
+}
 
 /* ===== Cinematic layer (approved). Reduced motion keeps the static page. ===== */
 .site.cine-on .cine-hero>.hero{position:sticky;top:0}
@@ -550,6 +577,7 @@ html{scrollbar-width:thin;scrollbar-color:#6A5D62 #0E0809}
 .site .cine-cam{position:absolute;inset:0;z-index:0;will-change:transform}
 .site .shep{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .7s ease;pointer-events:none}
 .site .shep.live{opacity:1}
+@container hero (aspect-ratio < 1){.site .cine-cam .shep-p{top:var(--ptop);height:calc(100% - var(--ptop))}}
 .site .cine-dim{display:none}
 .site.cine-on .cine-dim{display:block;position:absolute;inset:0;z-index:2;background:#050203;opacity:0;pointer-events:none}
 .site .cine-wash{display:none}

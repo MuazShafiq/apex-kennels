@@ -209,8 +209,8 @@ try{
    }
    if(label==='detail'){
      const engraving=page.locator('.physical-nameplate h1');
-     assert(await engraving.textContent()===detail.pets.map(pet=>pet.name).join(' · '),name+' missing pet names from the engraving');
-     assert(await engraving.evaluate(el=>getComputedStyle(el).fontSize==='20px' && el.scrollWidth<=el.clientWidth),
+     assert(JSON.stringify(await engraving.locator('.roll-dog > span').allTextContents())===JSON.stringify(detail.pets.map(pet=>pet.name)),name+' missing pet names from the engraving');
+     assert(await engraving.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=20 && el.scrollWidth<=el.clientWidth),
        name+' long multi-dog engraving exceeds the readable nameplate');
      const overview=page.getByRole('tab',{name:'Overview'});
      const transport=page.getByRole('tab',{name:'Transport'});
@@ -304,7 +304,7 @@ try{
      assert(await page.getByText(/Approval assigns the next invoice number/).isVisible(),name+' automatic-number explanation missing');
      const checks=await page.locator('.check').evaluateAll(nodes=>nodes.map(node=>{const a=node.querySelector('input').getBoundingClientRect(),b=node.querySelector('span').getBoundingClientRect();return {right:a.right,left:b.left};}));
      assert(checks.every(x=>x.right<=x.left),name+' approval checkbox overlaps label');
-     await page.getByRole('button',{name:'Approve snapshot'}).click();
+     await page.getByRole('button',{name:'Approve'}).click();
      assert(await approvalConfirm.evaluate(el=>!el.validity.valid),name+' unconfirmed approval accepted');
    }
    await page.screenshot({path:'mobile-'+name+'-'+label+'.png',fullPage:label!=='book'});

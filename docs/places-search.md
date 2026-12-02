@@ -27,11 +27,12 @@ coordinates remain alternatives. The rest of the transport workflow is unchanged
   `color-scheme: light`. Their Google Maps attribution is never hidden, moved out of the same
   container, recoloured or restyled.
 - Places UI Kit content may be shown with a non-Google map. The place name and address appear only
-  inside Google's card, not in our map dialog.
+  inside Google's card, not in our map dialog. The [service-specific terms](https://cloud.google.com/maps-platform/terms/maps-service-terms)
+  explicitly allow the UI Kit alongside a non-Google map.
 - Nothing from Google is stored or submitted. The booking carries only the customer's own confirmed
   pin, as before. Place coordinates are used once, client-side, to position the map.
 
-## Switching it on (not done; needs owner authorisation, it is a paid Google service)
+## Production activation requires owner authorisation
 
 1. In Google Cloud, enable **Maps JavaScript API** and **Places UI Kit** on a project with billing.
    Usage bills under "Places UI Kit – Autocomplete per Session" and the Place Details Compact SKU.
@@ -51,4 +52,9 @@ Turning it off is removing either variable; the page falls back to the previous 
   closed, CSP widened only while on.
 - `scripts/check-booking-e2e.mjs`: stubbed Google elements; PK and envelope restriction, out-of-area
   guard, map opens near the place, gate still tapped and confirmed, fallback when Google fails.
-- Real Google rendering, styling limits and billing are **unverified** until a key exists.
+- The [Maps Demo Key](https://developers.google.com/maps/documentation/javascript/demo-key) is for
+  no-cost prototyping. The local loopback test used a Demo Key with real Islamabad suggestions,
+  Google Maps attribution on the suggestions and compact card, and real MapLibre/OpenFreeMap.
+  Keyboard selection opened the map near the place. The synthetic submission carried the explicitly
+  confirmed entrance and scoped agreement. It did not write to Neon or call a messaging provider.
+- Production search stays closed. The Demo Key does not belong in a production Worker.

@@ -14,12 +14,23 @@
 .ak-st-header .ak-st-who{display:inline-flex;align-items:center;gap:8px;margin-left:auto;color:#eef7ff;overflow-wrap:anywhere;font-size:13px}
 .ak-st-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#2a1a20;color:#bfe3f4;font-weight:800}
 .ak-st-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.ak-st-header :is(a,summary):focus-visible{outline:2px solid #bfe3f4;outline-offset:3px;box-shadow:0 0 0 5px #705964}
-.ak-st-menu{display:none;margin-left:auto}
+.ak-st-header :is(a,summary):focus-visible{outline:2px solid #bfe3f4;outline-offset:3px}
+.ak-st-menu{display:none;min-width:0;margin-left:auto}
 .ak-st-menu summary{display:flex;align-items:center;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:rgba(191,227,244,.1);color:#eef7ff;gap:8px;cursor:pointer;list-style:none}
 .ak-st-menu summary::-webkit-details-marker{display:none}
-.ak-st-menu summary::before{content:"";width:18px;height:18px;background:linear-gradient(currentColor,currentColor) 0 3px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/100% 2px no-repeat}
+.ak-st-menu summary::before{content:"";flex:none;width:18px;height:18px;background:linear-gradient(currentColor,currentColor) 0 3px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/100% 2px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/100% 2px no-repeat}
 .ak-st-menu[open] summary::before{background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);border:0}
-.ak-st-header #ak-st-mobile{position:absolute;inset:100% 0 auto;padding:12px clamp(18px,4vw,64px) 20px;background:#0e0809;flex-direction:column;align-items:stretch}
+.ak-st-header #ak-st-mobile{position:absolute;inset:calc(100% - 4px) 12px auto;padding:8px;background:#0e0809;border-radius:16px;flex-direction:column;align-items:stretch}
 .ak-st-header #ak-st-mobile .ak-st-who{margin:8px 13px 0}
 @media(max-width:899px){.ak-st-header>.ak-st-tabs{display:none}.ak-st-header>.ak-st-who{display:inline-flex;order:3;margin-left:12px}.ak-st-who>span:not(.ak-st-avatar){display:none}.ak-st-separator{margin-left:8px}.ak-st-menu{display:block;order:2;margin-left:auto}}
+
+.ak-st-menu-label{max-width:38vw;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ak-st-menu-chevron{flex:none;opacity:.7;transition:transform .2s}
+.ak-st-menu[open] .ak-st-menu-chevron{transform:rotate(180deg)}
+.ak-st-menu[open] #ak-st-mobile{animation:staff-menu-in .22s cubic-bezier(.2,.7,.2,1) both}
+.ak-st-header #ak-st-mobile a{gap:12px;min-height:52px;font-size:16.5px}
+.ak-st-header #ak-st-mobile a svg{flex:none;opacity:.8}
+@keyframes staff-menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(max-width:899px){.ak-st-header>.ak-st-separator{display:none}}
+@media(max-width:360px){.ak-st-header{gap:10px}.ak-st-menu summary{padding-inline:10px;gap:6px}.ak-st-header>.ak-st-who{margin-left:6px}}
+@media(prefers-reduced-motion:reduce){.ak-st-menu[open] #ak-st-mobile{animation:none}.ak-st-menu-chevron{transition:none}}

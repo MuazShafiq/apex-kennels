@@ -1,5 +1,5 @@
 import {renderStaffNav,staffNavAssets} from './staff-navigation.ts';
-import {CLOSED_BOOKING_STATUSES,matchesStaffStatus,type StaffBooking,type StaffFilter} from './staff-bookings.ts';
+import {CLOSED_BOOKING_STATUSES,matchesStaffStatus,type StaffBooking,type StaffFilter,type StaffRosterDog} from './staff-bookings.ts';
 import {countBilledDays} from './pricing.ts';
 
 export type StaffPage = {demo:boolean;filter:StaffFilter;email?:string;selectedId?:string;now?:Date;showToolLinks?:boolean};
@@ -15,6 +15,9 @@ const checkedIn=(row:StaffBooking)=>row.status==='approved'&&!!row.checkedInAt;
 const byArrival=(a:StaffBooking,b:StaffBooking)=>Number(checkedIn(b))-Number(checkedIn(a));
 const dateFromKey=(date:string)=>new Date(date+'T00:00:00+05:00');
 const stays=(count:number)=>count+(count===1?' stay':' stays');
+const roster=(dogs:StaffRosterDog[],dark=false)=>'<ul class="stay-roster'+(dark?' dark':'')+'">'+dogs.map(dog=>
+  '<li><span>'+esc(dog.name)+'</span><small'+(dog.camera===true?' class="camera"':'')+'>'
+  +(dog.camera===true?'Camera':dog.camera===false?'Standard':'Not recorded')+'</small></li>').join('')+'</ul>';
 const dogName=(row:StaffBooking)=>row.petNames||'Dog name missing';
 const reference=(row:StaffBooking)=>esc(row.id.startsWith('DEMO-')?row.id.slice(-3):row.id.slice(0,4).toUpperCase());
 const hasTransport=(row:StaffBooking)=>row.transportRequested===true||!!row.transportService||row.savedTransportEstimate===true;
@@ -80,6 +83,16 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,3.6cqw,52px);font-weight:900;line-he
 .stay[aria-current] .stay-bib{color:#120709;background:#fd6e6e}
 .stay-body{flex:1;min-width:0}.stay-title{display:flex;justify-content:space-between;align-items:start;gap:3px 8px;flex-wrap:wrap}
 .stay h3{font-size:18px;line-height:1.15;font-weight:850;letter-spacing:-.03em}
+.stay-title h3.multi{white-space:nowrap}
+.stay-roster{display:grid;gap:8px;list-style:none;margin:7px 0 3px;padding:0;min-width:0}
+.stay-roster li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:start}
+.stay-roster li>span{font-size:15px;font-weight:750;line-height:1.2;overflow-wrap:anywhere}
+.stay-roster small{padding:2px 6px;border-radius:5px;background:#e9edf0;color:#443b42;font:700 9.5px/1.35 'Apex JetBrains',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.stay-roster .camera{background:#dceef8;color:#154e76}
+.stay-roster.dark{margin-top:12px}
+.stay-roster.dark li>span{font-size:19px;font-weight:850;color:white}
+.stay-roster.dark small{background:#24161b;color:#c9d7de;box-shadow:inset 0 0 0 1px #bfe3f433}
+.stay-roster.dark .camera{background:#1c262c;color:#bfe3f4}
 .stay-meta,.stay-period{margin-top:3px;font-size:13px}.stay-period{font-weight:650}
 .stay-period span,.stay-meta{color:var(--muted)}.stay-period span{font-weight:400}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;background:#e5edf2;font-size:12px;font-weight:750}
@@ -208,7 +221,7 @@ function selectedStay(row:StaffBooking,href:string):string{
   const estimate=row.savedEstimatePkr===undefined?'No saved estimate':'PKR '+row.savedEstimatePkr.toLocaleString('en-PK')+' · saved estimate';
   const space=row.accommodationType??(row.cameraCageRequested===true?'Camera cage requested'
     :row.cameraCageRequested===false?'Standard boarding requested':'Not recorded');
-  return '<header class="stay-plaque"><p class="mono">Selected · REF-'+reference(row)+'</p><h2>'+esc(dogName(row))+'</h2>'
+  return '<header class="stay-plaque"><p class="mono">Selected · REF-'+reference(row)+'</p>'+(row.dogs&&row.dogs.length>1?roster(row.dogs,true):'<h2>'+esc(dogName(row))+'</h2>')
     +'<p>'+stayMeta(row)+'</p></header>'+statusChip(row)
     +(row.isSynthetic?' <span class="chip test">TEST RECORD · DO NOT CONTACT</span>':'')
     +stayFact(row)+'<dl><dt>Stay</dt><dd>'+stayPeriod(row)+'</dd><dt>Space</dt><dd>'+esc(space)+'</dd>'
@@ -265,8 +278,11 @@ export function renderStaffConsoleHtml(rows:StaffBooking[],page:StaffPage):strin
   const card=(row:StaffBooking)=>{
     const query=new URLSearchParams({status:page.filter.status,q:page.filter.query,stay:row.id});
     const target=page.demo?href(row):base+'?'+query.toString()+'#selected-stay';
+    const multi=row.dogs&&row.dogs.length>1?row.dogs:undefined;
     const content='<span class="stay-bib mono" aria-hidden="true"><small>REF</small>'+reference(row)+'</span>'
-      +'<div class="stay-body"><div class="stay-title"><h3>'+esc(dogName(row))+'</h3>'+statusChip(row)+'</div>'
+      +'<div class="stay-body"><div class="stay-title"><h3'+(multi?' class="multi"':'')+'>'
+      +(multi?multi.length+' dogs':esc(dogName(row)))+'</h3>'+statusChip(row)+'</div>'
+      +(multi?roster(multi):'')
       +'<p class="stay-meta">'+stayMeta(row)+'</p><p class="stay-period">'+stayPeriod(row)+'</p>'
       +stayFact(row)+(row.isSynthetic?'<span class="chip test">TEST RECORD</span>':'')+'</div>';
     return '<a class="stay" href="'+esc(href(row))+'" data-staff-select="'+esc(target)+'"'

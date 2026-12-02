@@ -1,4 +1,4 @@
-/* Apex · living shepherd (v5). One WebGL pass over the approved plate, which is shown exactly as it is
+/* Apex · living shepherd (v7). One WebGL pass over the approved plate, which is shown exactly as it is
    whenever nothing moves. Life comes from three things only: blinks (the lid over the eye), brief ear
    twitches (each ear and its own rim light turn on its base; the mosaic behind never moves, and only the
    sliver an ear uncovers shows matching mosaic), and the approved pointer light. The backlight itself
@@ -7,39 +7,44 @@
   var VS = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;v.y=1.-v.y;gl_Position=vec4(a,0.,1.);}';
   var FS = [
     'precision highp float;varying vec2 v;',
-    'uniform sampler2D uPlate,uKey,uRim,uEye,uEarBg,uEarM;uniform vec2 uPlateSize,uCoverS,uCoverO;',
+    'uniform sampler2D uPlate,uKey,uRim,uEye,uEarBg,uEarM,uEarC;uniform vec2 uPlateSize,uCoverS,uCoverO;uniform vec3 uRimC;',
     'uniform float uMapS;uniform vec2 uMapO;uniform float uLayers;',
     'uniform vec4 uEarCrop;uniform vec2 uPiv1,uPiv2;',
     'uniform float uEar1,uEar2,uBlink,uLa,uLe,uBreath,uSheen;uniform vec2 uM;',
     'const vec2 E=vec2(1283.,243.);',
     'vec2 rot(vec2 p,vec2 c,float a){float s=sin(a),k=cos(a);p-=c;return c+vec2(k*p.x-s*p.y,s*p.x+k*p.y);}',
     'vec3 screen(vec3 a,vec3 b){return 1.-(1.-a)*(1.-b);}',
-    'vec3 light(vec3 c,vec2 sl){',
-    '  if(uLayers<.5)return c;vec2 lu=(sl-vec2(1050.,45.))/vec2(1110.,1035.);',
-    '  if(lu.x<0.||lu.y<0.||lu.x>1.||lu.y>1.)return c;vec2 dm=sl-uM;float r2=dot(dm,dm);',
+    /* the pointer light as one screen term, so a turning ear can carry its own light */
+    'vec3 LT(vec2 sl,vec2 wp){',
+    '  if(uLayers<.5)return vec3(0.);vec2 lu=(sl-vec2(1050.,45.))/vec2(1110.,1035.);',
+    '  if(lu.x<0.||lu.y<0.||lu.x>1.||lu.y>1.)return vec3(0.);vec2 dm=wp-uM;float r2=dot(dm,dm);',
     '  float kw=uLa*exp(-r2/(2.*170.*170.)),rw=uLa*.85*exp(-r2/(2.*300.*300.));',
-    '  c=screen(c,texture2D(uKey,lu).rgb*kw);c=screen(c,texture2D(uRim,lu).rgb*rw);return screen(c,texture2D(uEye,lu).rgb*uLe);}',
+    '  return 1.-(1.-texture2D(uKey,lu).rgb*kw)*(1.-texture2D(uRim,lu).rgb*rw)*(1.-texture2D(uEye,lu).rgb*uLe);}',
     'vec3 P(vec2 p){return texture2D(uPlate,p/uPlateSize).rgb;}',
-    'float M(vec2 p){vec2 u=(p-uEarCrop.xy)/uEarCrop.zw;return (u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.)?texture2D(uEarM,u).r:0.;}',
+    /* ear layers: alpha and bloom per ear (R=A1 G=A2 B=G1 | R=G2 in the right half) */
+    'vec4 EM(vec2 p){vec2 u=(p-uEarCrop.xy)/uEarCrop.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);',
+    '  vec3 l=texture2D(uEarM,vec2(u.x*.5,u.y)).rgb;float g2=texture2D(uEarM,vec2(.5+u.x*.5,u.y)).r;return vec4(l,g2);}',
     'void main(){',
     '  vec2 pp=uCoverO+v*uCoverS;',                                            /* plate pixel */
     '  vec2 pl=E+(pp-uMapO)/uMapS;',                                          /* landmark space */
     '  vec3 c=P(pp);',
-    /* ear twitch: only while an ear is actually turned */
+    /* ear twitch (v7): each ear is its own clean layer (silhouette, completed rim, bloom). The turning ear is drawn
+       over a mosaic that has only that ear removed, carries its own pointer light, and leaves no light behind.
+       At rest the baked plate is shown as is; it was made from the same layers. */
     '  float act=max(abs(uEar1),abs(uEar2));',
-    '  vec2 eu=(pp-uEarCrop.xy)/uEarCrop.zw;',
-    '  if(act>.002&&eu.x>-.05&&eu.y>-.05&&eu.x<1.05&&eu.y<1.05){',
-    '    float xm=(uPiv1.x+uPiv2.x)*.5;bool one=abs(uEar1)>=abs(uEar2);',            /* only the ear that flicks is touched */
+    '  vec2 eu=(pp-uEarCrop.xy)/uEarCrop.zw;float lw=0.,vac=0.;vec2 lsp=pl;',
+    '  if(act>.002&&eu.x>-.1&&eu.y>-.1&&eu.x<1.1&&eu.y<1.1){',
+    '    bool one=abs(uEar1)>=abs(uEar2);',
     '    vec2 pv=one?uPiv1:uPiv2;float ang=one?uEar1:uEar2;',
-    '    bool side=one?(pp.x<xm):(pp.x>=xm);',
-    '    if(side){',
-    '      float k=smoothstep(pv.y+4.*uMapS,pv.y-40.*uMapS,pp.y);',                 /* the ear bends from its base: no seam */
-    '      vec2 s=rot(pp,pv,-ang*k);',
-    '      float a=((one?s.x<xm:s.x>=xm))?M(s):0.;float m0=M(pp);',
-    '      vec4 f=texture2D(uEarBg,clamp(eu,0.,1.));',
-    '      vec3 bg=mix(c,f.rgb,m0);',                                            /* behind the ear: matching mosaic, only where the ear was */
-    '      c=mix(c,mix(bg,P(s),a),smoothstep(.002,.02,abs(ang))*smoothstep(0.,.2,k));',
-    '    }',
+    '    float k=smoothstep(pv.y+6.*uMapS,pv.y-46.*uMapS,pp.y);',                 /* the ear bends from its base: no seam */
+    '    vec2 s=rot(pp,pv,-ang*k);',
+    '    vec4 ms=EM(s),m0=EM(pp);float a=one?ms.r:ms.g,g=one?ms.b:ms.a,a0=one?m0.r:m0.g;',
+    '    vec2 bu=clamp(eu,0.,1.);bu.x=(bu.x+(one?0.:1.))*.5;',
+    '    bool inc=eu.x>0.&&eu.y>0.&&eu.x<1.&&eu.y<1.;',
+    '    vec3 o=mix(inc?texture2D(uEarBg,bu).rgb:c,texture2D(uEarC,clamp((s-uEarCrop.xy)/uEarCrop.zw,0.,1.)).rgb,a);',
+    '    o=screen(o,uRimC*g);',
+    '    float w=smoothstep(.002,.02,abs(ang))*smoothstep(0.,.2,k);',
+    '    c=mix(c,o,w);lw=max(a,g)*w;vac=max(a0-a,0.)*w;lsp=E+(s-uMapO)/uMapS;',
     '  }',
     '  float de=length(pl-E);',
     '  c*=mix(1.,.12,uBlink*(1.-smoothstep(5.,13.,de)));',                     /* blink: the lid over the eye */
@@ -47,7 +52,8 @@
     '  float red=smoothstep(.08,.45,(c.r-max(c.g,c.b))/max(c.r,.02))*smoothstep(.06,.2,c.r);',
     '  float d=dot(pl,vec2(.94,.34));float band=exp(-pow((d-uSheen)/170.,2.));',
     '  c*=1.+red*(uBreath+.42*band);',
-    '  gl_FragColor=vec4(light(c,pl),1.);}'
+    '  vec3 Lt=mix(LT(pl,pl)*(1.-vac),LT(lsp,pl),lw);',
+    '  gl_FragColor=vec4(screen(c,Lt),1.);}'
   ].join('\n');
 
   function mk(gl, t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
@@ -61,8 +67,8 @@
     gl.useProgram(pr);
     var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     var al = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
-    var U = {}; ['uPlate', 'uKey', 'uRim', 'uEye', 'uEarBg', 'uEarM', 'uPlateSize', 'uCoverS', 'uCoverO', 'uMapS', 'uMapO', 'uLayers', 'uEarCrop', 'uPiv1', 'uPiv2', 'uEar1', 'uEar2', 'uBlink', 'uLa', 'uLe', 'uBreath', 'uSheen', 'uM'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
-    var ready = 0, need = 3 + (opts.layers ? 3 : 0);
+    var U = {}; ['uPlate', 'uKey', 'uRim', 'uEye', 'uEarBg', 'uEarM', 'uEarC', 'uRimC', 'uPlateSize', 'uCoverS', 'uCoverO', 'uMapS', 'uMapO', 'uLayers', 'uEarCrop', 'uPiv1', 'uPiv2', 'uEar1', 'uEar2', 'uBlink', 'uLa', 'uLe', 'uBreath', 'uSheen', 'uM'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+    var ready = 0, need = 4 + (opts.layers ? 3 : 0);
     function load(i, url, rgba) {
       var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
@@ -74,13 +80,13 @@
         ready++; if (ready === need && opts.onReady) opts.onReady(); };
       im.src = url;
     }
-    load(0, opts.plate); load(4, opts.ears.bg, true); load(5, opts.ears.matte);
+    load(0, opts.plate); load(4, opts.ears.bg, true); load(5, opts.ears.matte, true); load(6, opts.ears.ear, true);
     if (opts.layers) { load(1, opts.layers[0]); load(2, opts.layers[1]); load(3, opts.layers[2]); }
-    gl.uniform1i(U.uPlate, 0); gl.uniform1i(U.uKey, 1); gl.uniform1i(U.uRim, 2); gl.uniform1i(U.uEye, 3); gl.uniform1i(U.uEarBg, 4); gl.uniform1i(U.uEarM, 5);
+    gl.uniform1i(U.uPlate, 0); gl.uniform1i(U.uKey, 1); gl.uniform1i(U.uRim, 2); gl.uniform1i(U.uEye, 3); gl.uniform1i(U.uEarBg, 4); gl.uniform1i(U.uEarM, 5); gl.uniform1i(U.uEarC, 6);
     gl.uniform2f(U.uPlateSize, opts.size[0], opts.size[1]);
     gl.uniform1f(U.uMapS, opts.mapS); gl.uniform2f(U.uMapO, opts.mapO[0], opts.mapO[1]);
     gl.uniform1f(U.uLayers, opts.layers ? 1 : 0);
-    var e = opts.ears; gl.uniform4f(U.uEarCrop, e.crop[0], e.crop[1], e.crop[2], e.crop[3]);
+    var e = opts.ears; gl.uniform4f(U.uEarCrop, e.crop[0], e.crop[1], e.crop[2], e.crop[3]); var rc = e.rim || [1, .2, .21]; gl.uniform3f(U.uRimC, rc[0], rc[1], rc[2]);
     gl.uniform2f(U.uPiv1, e.piv[0][0], e.piv[0][1]); gl.uniform2f(U.uPiv2, e.piv[1][0], e.piv[1][1]);
     var cover = { s: [opts.size[0], opts.size[1]], o: [0, 0] };
     return {
@@ -141,15 +147,17 @@
     /* ---------------- the living shepherd ---------------- */
     var land = getComputedStyle(stage).display !== 'none';
     var canvas = document.createElement('canvas'); canvas.className = land ? 'shep' : 'shep shep-p'; canvas.setAttribute('aria-hidden', 'true');
-    (land ? stage : cam).appendChild(canvas);
+    var nav = navigator;
+    var lowPower = !!(nav.connection?.saveData || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 2) || (nav.deviceMemory && nav.deviceMemory <= 2));
+    if (!lowPower) (land ? stage : cam).appendChild(canvas);
     var EARS = opt.ears;
     var P = land ? { plate: opt.plate, size: [2160, 1080], mapS: 1, mapO: [1283, 243], layers: opt.layers, ears: EARS.land }
                  : { plate: opt.plateP, size: [780, 1688], mapS: .88, mapO: [238, 229], layers: null, ears: EARS.port };
     var sh = null;
-    if (!opt.static) {
+    if (!lowPower && !opt.static) {
       try { P.onReady = function () { canvas.classList.add('live'); }; sh = window.ApexShepherd(canvas, P); } catch (e) { sh = null; }
     }
-    if (!sh) {
+    if (!sh && !lowPower) {
       canvas.remove();
       root.classList.remove('cine-on');
       root.classList.add('cine-still');
@@ -180,7 +188,7 @@
     });
     var geo = { w: 1, h: 1, k: 1, ox: 0, oy: 0, ex: 0, ey: 0, left: 0, top: 0 };
     function layout() {
-      var r = (land ? stage : hero).getBoundingClientRect();
+      var r = (land ? stage : lowPower ? hero : canvas).getBoundingClientRect();
       geo.w = r.width; geo.h = r.height;
       if (land) { geo.k = r.width / 2160; geo.ox = 0; geo.oy = 0; if (sh) sh.setCover(2160, 1080, 0, 0); }
       else { var k = Math.max(r.width / 780, r.height / 1688); geo.k = k; geo.ox = (r.width - 780 * k) / 2; geo.oy = 0; if (sh) sh.setCover(r.width / k, r.height / k, -geo.ox / k, 0); }
@@ -196,7 +204,7 @@
     var sheenT = now + 2600;
     function spring(p, v, t, k, dt) { var c = 2 * Math.sqrt(k) * .9; S[v] += (-k * (S[p] - t) - c * S[v]) * dt; S[p] += S[v] * dt; }
     function follow(p, t, tau, dt) { S[p] += (t - S[p]) * (1 - Math.exp(-dt / tau)); }
-    function toLandmark(cx, cy) { /* client → landmark space */ var r = (land ? stage : hero).getBoundingClientRect(); var px = (cx - r.left - geo.ox) / geo.k, py = (cy - r.top - geo.oy) / geo.k; return [1283 + (px - P.mapO[0]) / P.mapS, 243 + (py - P.mapO[1]) / P.mapS]; }
+    function toLandmark(cx, cy) { /* client → landmark space */ var r = (land ? stage : lowPower ? hero : canvas).getBoundingClientRect(); var px = (cx - r.left - geo.ox) / geo.k, py = (cy - r.top - geo.oy) / geo.k; return [1283 + (px - P.mapO[0]) / P.mapS, 243 + (py - P.mapO[1]) / P.mapS]; }
     if (opt.debug) window.__shep = { S: S, think: function (t, dt) { think(t, dt); } };
     if (fine) {
       listen(hero, 'pointermove', function (e) { var t = performance.now(); pointer.inside = true; var dx = e.clientX - pointer.px, dy = e.clientY - pointer.py, dtt = Math.max(16, t - pointer.t); pointer.speed = pointer.speed * .8 + .2 * Math.hypot(dx, dy) / dtt * 1000; pointer.px = e.clientX; pointer.py = e.clientY; pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = t; });
@@ -206,15 +214,17 @@
       listen(window, 'blur', function () { pointer.inside = false; pointer.still = 0; });
       $$('.hero .cta, .hero a[href*="Book"]').forEach(function (a) { listen(a, 'pointerenter', function () { cta = true; }); listen(a, 'pointerleave', function () { cta = false; }); listen(a, 'focus', function () { cta = true; }); listen(a, 'blur', function () { cta = false; }); });
     } else {
-      listen(hero, 'pointerdown', function (e) { tap = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+      listen(hero, 'pointerdown', function (e) { if (e.target.closest && e.target.closest('a,button')) return; tap = { x: e.clientX, y: e.clientY, t: performance.now(), seen: false }; }, { passive: true });
     }
     function think(t, dt) {
-      var active = fine && pointer.inside;
-      if (active) { var lm = toLandmark(pointer.x, pointer.y); S.mx = lm[0]; S.my = lm[1]; }
+      var tapOn = !fine && tap && t - tap.t < 1500;
+      var active = (fine && pointer.inside) || (tapOn && land);
+      if (active) { var lm = fine ? toLandmark(pointer.x, pointer.y) : toLandmark(tap.x, tap.y); S.mx = lm[0]; S.my = lm[1]; }
+      if (tapOn && !tap.seen) { tap.seen = true; earT = t; earSide = Math.random() < .5 ? 1 : 2; nextEar = t + 4200 + Math.random() * 4000; if (blinkT < 0) nextBlink = t + 280; }
       /* ears: a brief, independent flick now and then; nothing held, nothing tracked */
       var e1 = 0, e2 = 0;
       if (t > nextEar) { earT = t; earSide = Math.random() < .5 ? 1 : 2; nextEar = t + 3200 + Math.random() * 5200; }
-      if (earT > 0 && t - earT < 200) { if (earSide === 1) e1 = -.13; else e2 = .13; }
+      if (earT > 0 && t - earT < 170) { if (earSide === 1) e1 = -.1; else e2 = .1; }
       spring('ear1', 've1', e1, 140, dt); spring('ear2', 've2', e2, 140, dt);
       if (!e1 && Math.abs(S.ear1) < .0015 && Math.abs(S.ve1) < .02) { S.ear1 = 0; S.ve1 = 0; }
       if (!e2 && Math.abs(S.ear2) < .0015 && Math.abs(S.ve2) < .02) { S.ear2 = 0; S.ve2 = 0; }

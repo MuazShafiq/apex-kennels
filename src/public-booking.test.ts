@@ -139,6 +139,7 @@ test('invalid website payload and unconfirmed gate blocked before verification',
     {...good,booking:{...booking,transportLocation:undefined}},
     {...good,booking:{...booking,transportLocation:{...booking.transportLocation,customerConfirmed:false}}},
     {...good,booking:{...booking,externalResponseId:'not-a-uuid'}},
+    {...good,booking:{...booking,details:{...booking.details,whatsappServiceOptIn:false}}},
     {...good,booking:{...booking,source:'google_form'}},
     {...good,priceOverridePkr:500},
     {...good,turnstileToken:''}
@@ -149,13 +150,15 @@ test('invalid website payload and unconfirmed gate blocked before verification',
   assert.equal(checks,0);
 });
 
-test('website booking accepts omitted or declined WhatsApp consent',()=>{
+test('website booking requires explicit service consent and cannot substitute historical invoice consent',()=>{
   const {whatsappServiceOptIn:_checked,...withoutConsent}=booking.details;
-  for(const consent of [undefined,false]){
-    const details={...withoutConsent,whatsappServiceOptIn:consent};
-    const parsed=parsePublicBookingEnvelope({...good,booking:{...booking,details}});
-    assert.equal(parsed.booking.details?.whatsappServiceOptIn,consent);
+  for(const details of [withoutConsent,
+    {...withoutConsent,whatsappServiceOptIn:false},
+    {...withoutConsent,whatsappInvoiceOptIn:true}]){
+    assert.throws(()=>parsePublicBookingEnvelope({...good,booking:{...booking,details}}),
+      /Agree to receive booking updates/);
   }
+  assert.equal(parsePublicBookingEnvelope(good).booking.details?.whatsappServiceOptIn,true);
   assert.throws(()=>parsePublicBookingEnvelope({...good,booking:{...booking,
     details:{...withoutConsent,whatsappServiceOptIn:'true'}}}),/whatsappServiceOptIn/);
   assert.throws(()=>parsePublicBookingEnvelope({...good,booking:{...booking,phone:'not a number'}}),

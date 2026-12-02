@@ -115,8 +115,8 @@ function mountCinematic() {
     plate: "/site/v106/hero-landscape.webp",
     plateP: "/site/v106/hero-portrait.webp",
     ears: {
-      land: { bg: "/site/v106/hero-ear-landscape.webp", matte: "/site/v106/hero-ear-landscape.png", crop: [1323,42,211,158], piv: [[1388,172],[1474,186]] },
-      port: { bg: "/site/v106/hero-ear-portrait.webp", matte: "/site/v106/hero-ear-portrait.png", crop: [274,59,188,133], piv: [[330.4,166.52],[406.08,178.84]] },
+      land: { bg: "/site/v106/hero-ear-landscape.webp", matte: "/site/v106/hero-ear-landscape.png", ear: "/site/v106/hero-ear-layer-landscape.webp", rim: [1, .195, .214], crop: [1323,42,211,158], piv: [[1388,172],[1474,186]] },
+      port: { bg: "/site/v106/hero-ear-portrait.webp", matte: "/site/v106/hero-ear-portrait.png", ear: "/site/v106/hero-ear-layer-portrait.webp", rim: [1, .232, .232], crop: [274,59,188,133], piv: [[330.4,166.52],[406.08,178.84]] },
     },
     layers: ["/site/v106/shepherd-key.webp", "/site/v106/shepherd-rim.webp", "/site/v106/shepherd-eye.webp"],
   });

@@ -15,6 +15,8 @@ export function parsePublicBookingEnvelope(value:unknown):{
   const booking=parseIntake(request.booking,'website');
   if(!booking.phone || booking.phone.replace(/\D/g,'').length<10)
     throw new IntakeError('Enter a valid phone number.');
+  if(booking.details?.whatsappServiceOptIn!==true)
+    throw new IntakeError('Agree to receive booking updates and your approved invoice on WhatsApp.');
   return {booking,turnstileToken:token};
 }
 

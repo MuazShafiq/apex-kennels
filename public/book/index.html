@@ -1375,10 +1375,11 @@
                   </div>
                   <div class="f full" data-f="whatsappServiceOptIn">
                     <label class="chk">
-                      <input type="checkbox" name="whatsappServiceOptIn" />
+                      <input type="checkbox" name="whatsappServiceOptIn" required aria-describedby="whatsapp-agreement-scope" />
                       <span class="cb" aria-hidden="true"></span>
-                      <span>I agree to receive booking updates and my approved invoice from Apex Kennels on WhatsApp at the number provided. <span class="hint">(Optional)</span></span>
+                      <span>I agree to receive booking updates and my approved invoice from Apex Kennels on WhatsApp at this number.<span class="req" aria-hidden="true">*</span></span>
                     </label>
+                    <p class="hint agreement-scope" id="whatsapp-agreement-scope">Only updates about this booking and its approved invoice. Never marketing.</p>
                   </div>
                   <div class="full" id="turnstile" hidden></div>
                 </div>
@@ -1653,6 +1654,10 @@
               <div>
                 <dt>Space</dt>
                 <dd data-d-r2>—</dd>
+              </div>
+              <div data-d-roster-row hidden>
+                <dt>Dogs</dt>
+                <dd><ul class="receipt-dog-roster" data-d-roster></ul></dd>
               </div>
               <div>
                 <dt>Transport</dt>

@@ -143,7 +143,9 @@ async function renderInvoice(input:ReviewSnapshot,date:string,fontSource:Uint8Ar
   const fitted=(value:string,x:number,top:number,maxWidth:number,font=bold,alignRight=false)=>{
     const size=[11,10,9,8].find(s=>font.widthOfTextAtSize(value,s)<=maxWidth);
     if(!size)throw new Error('Invoice field exceeds available width');
-    text(value,alignRight?x-font.widthOfTextAtSize(value,size):x,top,size,font);
+    const left=alignRight?x-font.widthOfTextAtSize(value,size):x;
+    text(value,left,top,size,font);
+    return left;
   };
   const block=(label:string,value:string,x:number,top:number,maxWidth:number):number=>{
     text(label,x,top,8,referenceFont,raven,1.15);
@@ -239,27 +241,15 @@ async function renderInvoice(input:ReviewSnapshot,date:string,fontSource:Uint8Ar
       }
       if(part)noteLines.push(part);
     }
-    // Very large owner-entered quantities wrap at a thousands separator; no
-    // figure is dropped or shrunk below the approved eight-point minimum.
-    const quantityLines:string[]=[];
-    let numeric='';
-    for(const group of row.quantity.match(/[^,]+,?/g)??[row.quantity]){
-      if(numeric&&regular.widthOfTextAtSize(numeric+group,8)>61){quantityLines.push(numeric);numeric=group;}
-      else numeric+=group;
-    }
-    if(numeric)quantityLines.push(numeric);
-    if(quantityLines.some(line=>regular.widthOfTextAtSize(line,8)>61))throw new Error('Invoice quantity exceeds available width');
-    const rowHeight=Math.max(row.height+noteLines.length*11,quantityLines.length*11+10);
+    const rowHeight=row.height+noteLines.length*11;
     if(cursor+rowHeight>height-250)newPage(false);
     text(String(index+1).padStart(2,'0'),margin,cursor,8,referenceFont);
     row.description.forEach((line,i)=>text(line,margin+25.5,cursor+13*i,10.5,i===0?strong:regular));
     noteLines.forEach((line,i)=>text(line,margin+25.5,cursor+row.description.length*13+i*11,9));
     const grooming=!review.ownerOverride&&lines[index]?.label==='Grooming'&&lines[index]?.totalPkr===0;
-    if(grooming)fitted('—',418,cursor,61,regular,true);
-    else if(quantityLines.length===1)fitted(row.quantity,418,cursor,61,regular,true);
-    else quantityLines.forEach((line,i)=>text(line,418-regular.widthOfTextAtSize(line,8),cursor+i*11,8,regular));
-    fitted(grooming?'Free':row.unitPrice,481,cursor,63,regular,true);
-    fitted(row.amount,right,cursor,96,strong,true);
+    const amountLeft=fitted(row.amount,right,cursor,96,strong,true);
+    const rateLeft=fitted(grooming?'Free':row.unitPrice,Math.min(481,amountLeft-8),cursor,98,regular,true);
+    fitted(grooming?'—':row.quantity,Math.min(418,rateLeft-8),cursor,98,regular,true);
     cursor+=rowHeight;
   }
   const discountRows=q.discounts.map(item=>{

@@ -66,6 +66,13 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     ['packageDiscount','Exactly 30 billed days, either cage, chosen by staff.'],
     ['freshnessHours','Checked within this window before an invoice is issued.'],
   ]);
+  const scopeTags = (tags: string[], offWebsite = false) =>
+    '<span class="settings-scope" role="list" aria-label="Feeds">'+tags.map(tag=>'<span role="listitem">'+tag+'</span>').join('')
+    +(offWebsite?'<span role="listitem" class="settings-scope-neutral">Not on website</span>':'')+'</span>';
+  const boardingScope = scopeTags(['Website','/book','Estimates','Invoice drafts']);
+  const transportScope = scopeTags(['Estimates','Invoice drafts'],true);
+  const invoiceCheckScope = scopeTags(['Invoice checks'],true);
+  const fixed = '<span class="settings-fixed">Fixed</span>';
   const input = (field: typeof fields[number]) => {
     const [key,label,unit,min,max,step] = field;
     const boarding = unit==='PKR';
@@ -75,7 +82,8 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
       +' value="'+escapeHtml(current[key])+'" aria-describedby="'+(help.has(key)?key+'-help ':'')+key+'-error" required'+readOnly+'>'
       +'<span aria-hidden="true">'+(boarding?(key==='packageDiscount'?'per dog':'a day'):unit)
       +'</span></span>'+(help.has(key)?'<small id="'+key+'-help" class="settings-help">'+help.get(key)+'</small>':'')
-      +'<small id="'+key+'-error" class="settings-error"></small></label>';
+      +'<small id="'+key+'-error" class="settings-error"></small>'
+      +(boarding?boardingScope:key==='freshnessHours'?invoiceCheckScope:transportScope)+'</label>';
   };
   const cardDraft:CardDraft = {
     stdDaily:current.stdDaily,cameraDaily:current.cameraDaily,packageDiscount:current.packageDiscount,
@@ -97,17 +105,28 @@ function renderBusinessSettings(settings: Settings, email: string, token: string
     +(canPublish?'<span class="settings-chip">Owner only</span>':'')+'</header>'
     +'<p class="settings-status" role="status"></p>'
     +(canPublish?'':'<p class="settings-notice">Read-only. Only the owner can publish rate cards.</p>')
+    +`<section class="settings-reach" aria-label="Where these settings go"><div class="settings-reach-live">
+      <h2><i><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"></path></svg></i>Feeds live prices</h2><p class="rd">When a version takes effect, these recalculate from it. Only the numbers change.</p><ul><li><b>Website price figures</b><span>Standard, camera and 30-day package prices on the homepage rate card and on /book</span></li>
+        <li><b>/book stay summary</b><span>Boarding subtotal and the 30-day package price, per dog</span></li>
+        <li><b>New estimates and unsaved ones</b><span>Boarding lines and the transport charge (fuel economy, markup, fuel price)</span></li>
+        <li><b>Invoice drafts not yet approved</b><span>Repriced when the estimate is saved again</span></li>
+        <li><b>Stay Log Fact posts</b><span>Prices quoted in posts made after the change</span></li></ul></div><div class="settings-reach-fixed">
+      <h2><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></i>Never changes on its own</h2><p class="rd">Edited by the design and website team, or frozen on purpose.</p><ul><li><b>Website wording and layout</b><span>Headlines, descriptions, photos, sections and the booking steps</span></li>
+        <li><b>Grooming and billed days</b><span>Free grooming and the billed-day rule are fixed promises, not settings</span></li>
+        <li><b>Saved estimates</b><span>Keep their rates until someone saves them again</span></li>
+        <li><b>Approved and issued invoices</b><span>Keep the rate card, fuel price and payment details they were issued with</span></li>
+        <li><b>Route points</b><span>Kennel entrance and Bawli waypoint, changed only with the developer</span></li></ul></div></section>`
     +'<div class="settings-layout"><nav class="settings-sections" aria-label="Settings sections">'
-    +'<a href="#rates" aria-current="location">Rates &amp; packages</a><a href="#transport">Transport</a><a href="#invoices">Invoices &amp; payments</a>'
-    +'<a href="#access">Access</a><a href="#history">Change history</a></nav>'
+    +'<a href="#rates" aria-current="location"><span aria-hidden="true">01</span>Rates &amp; packages</a><a href="#transport"><span aria-hidden="true">02</span>Transport</a><a href="#invoices"><span aria-hidden="true">03</span>Invoices &amp; payments</a>'
+    +'<a href="#access"><span aria-hidden="true">04</span>Access</a><a href="#history"><span aria-hidden="true">05</span>Change history</a></nav>'
     +'<form class="settings-form" novalidate><section id="rates"><h2>Rates &amp; packages</h2>'
-    +'<p>Per dog, per billed day. The booking form, estimates and Stay Log Fact posts use the current card. Issued invoices retain their saved rates.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
+    +'<p>Per dog, per billed day. Website price figures, the booking form, estimates, invoice drafts and Stay Log Fact posts read these.</p><div class="settings-grid">'+fields.slice(0,3).map(input).join('')
     +'<div class="settings-derived" aria-live="polite"><strong>Package prices</strong>'
-    +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera cage <output id="cameraPackage"></output></span></div></div></div>'
-    +'<dl class="settings-facts"><dt>Grooming</dt><dd>Free with every stay. A website promise, not a setting.</dd><dt>Billed days</dt><dd>Arrival and collection both count. Fixed rule.</dd></dl></section>'
+    +'<div><span>Standard <output id="stdPackage"></output></span><span>Camera cage <output id="cameraPackage"></output></span></div>'+boardingScope+'</div></div>'
+    +'<dl class="settings-facts"><dt>Grooming</dt><dd>Free with every stay. A website promise, not a setting.'+fixed+'</dd><dt>Billed days</dt><dd>Arrival and collection both count.'+fixed+'</dd></dl></section>'
     +'<section id="transport"><h2>Transport</h2><p>Charge = total km ÷ fuel economy × fuel price × (1 + markup), rounded up to the whole rupee. Each pickup or drop-off is a full loop from the kennel entrance via Bawli.</p>'
     +'<div class="settings-grid"><div class="settings-field"><span>Vehicle</span><small class="settings-help">Apex van · petrol</small></div>'+fields.slice(3,6).map(input).join('')+'</div>'
-    +'<fieldset'+readOnly+'><legend>Fuel price</legend><label><input type="radio" name="fuelMode" value="published"'
+    +'<fieldset'+readOnly+'><legend>Fuel price</legend>'+transportScope+'<label><input type="radio" name="fuelMode" value="published"'
     +(current.fuelMode==='published'?' checked':'')+'> <span>Published national petrol rate<small class="settings-help" id="published-fuel" role="status">Checking published rate…</small></span></label>'
     +'<label><input type="radio" name="fuelMode" value="fixed"'+(current.fuelMode==='fixed'?' checked':'')+'> <span>Fixed price<small class="settings-help">Use when the published rate is unavailable or doesn’t apply. Requires a reason and expires at the end of the selected date in Karachi.</small></span></label></fieldset>'
     +'<div class="settings-grid" id="fixed-settings"'+(current.fuelMode==='fixed'?'':' hidden')+'>'+input(fields[6])

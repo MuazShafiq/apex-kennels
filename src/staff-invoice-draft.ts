@@ -242,8 +242,11 @@ function quoteRows(quote:Quote,preview:boolean):string{
     const grooming=preview&&line.totalPkr===0&&/^Grooming(?: |$)/i.test(line.label);
     const label=preview&&line.label==='Standard boarding'?'Boarding · standard'
       :preview&&line.label==='Camera cage boarding'?'Boarding · camera cage':grooming?'Grooming':line.label;
-    return '<tr><th scope="row">'+esc(label)+'</th><td class="number">'+(grooming?'—':money(line.quantity))
-      +'</td><td class="number">'+(line.unitPricePkr===0?'Free':money(line.unitPricePkr))
+    const quantity=grooming?'—':money(line.quantity);
+    const rate=line.unitPricePkr===0?'Free':money(line.unitPricePkr);
+    return '<tr><th scope="row">'+esc(label)+'</th><td class="number line-quantity">'+quantity
+      +'</td><td class="number line-rate">'+rate
+      +'</td><td class="line-calculation">'+(grooming?rate:quantity+' × '+rate)
       +'</td><td class="number">'+money(line.totalPkr)+'</td></tr>';
   }).join('');
 }
@@ -307,6 +310,7 @@ export const staffEstimateStyles=`
 .estimate-pane .estimate-cta{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
 .estimate-pane .estimate-lines{overflow:auto;margin-top:14px}
 .estimate-pane .estimate-lines:focus-visible{outline:2px solid #120709;outline-offset:2px}
+.estimate-pane .line-calculation{display:none}
 .estimate-pane table{width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.4}
 .estimate-pane :is(td,th){padding:9px 8px;text-align:left;border-bottom:1px solid #dce8ee}
 .estimate-pane .number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -346,7 +350,15 @@ export const staffEstimateStyles=`
 .estimate-invoice .invoice-secondary:first-child{border-color:#120709}
 @media(max-width:640px){body:has(#estimate:not([hidden]) .estimate-issued-mobile) main>.mobile-action{display:none}}
 @media(max-width:899px){.estimate-pane{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:420px){.estimate-pane table{font-size:12px}.estimate-pane :is(td,th){padding:6px 3px}}
+@media(max-width:640px){
+  .estimate-pane thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .estimate-pane :is(table,tbody,tfoot){display:block}
+  .estimate-pane tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid #dce8ee}
+  .estimate-pane tbody th{grid-column:1/-1;padding-bottom:0}
+  .estimate-pane :is(td,th){border:0;padding:6px 3px}
+  .estimate-pane :is(.line-quantity,.line-rate){display:none}
+  .estimate-pane .line-calculation{display:block;color:#584a53;white-space:nowrap}
+}
 `;
 
 export function renderStaffEstimatePane(review:StaffDraftReview,options:{
@@ -384,7 +396,7 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
     +'<table><thead><tr><th scope="col">Service</th><th scope="col" class="number">Qty</th>'
     +'<th scope="col" class="number">Rate</th><th scope="col" class="number">Amount</th></tr></thead>'
     +'<tbody>'+quoteRows(quote,!options.useSaved&&!locked)+(transportUnpriced?'<tr><th scope="row">'+esc(transportName)
-      +'</th><td class="number">1</td><td class="number">—</td><td class="number">Not priced</td></tr>':'')+'</tbody>'
+      +'</th><td class="number line-quantity">1</td><td class="number line-rate">—</td><td class="line-calculation">1 × —</td><td class="number">Not priced</td></tr>':'')+'</tbody>'
     +'<tfoot><tr><th colspan="3" scope="row">Subtotal</th><td class="number">'+pkr(quote.subtotalPkr)+'</td></tr>'
     +quote.discounts.map(discount=>'<tr><th colspan="3" scope="row">'+esc(discount.label)
       +'</th><td class="number">− '+pkr(discount.amountPkr)+'</td></tr>').join('')

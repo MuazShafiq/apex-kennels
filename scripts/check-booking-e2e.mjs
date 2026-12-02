@@ -79,6 +79,7 @@ const origin=site+':'+port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 async function submitRequest(page){
   await fillBookingCareAndContact(page);
+  await page.locator('[name="whatsappServiceOptIn"]').check();
   await page.locator('#submit').click();
 }
 async function checkPlaque(page,names){
@@ -86,27 +87,30 @@ async function checkPlaque(page,names){
     await page.setViewportSize({width,height:900});
     const plaque=page.locator('#complete [data-plaque]');
     assert.deepEqual(await plaque.locator('[data-np-name] .np-n').allTextContents(),names);
-    const plaqueBounds=await plaque.boundingBox();
-    assert.ok(plaqueBounds.x>=0&&plaqueBounds.x+plaqueBounds.width<=width);
-    const date=await plaque.locator('[data-np-date]').textContent();
-    const receiptDates=await page.locator('#complete [data-d-r1]').textContent();
-    assert.match(date,/^\d{1,2} [A-Z]{3} – \d{1,2} [A-Z]{3}$/);
-    assert.match(receiptDates,/ · \d+ billed days?$/);
-    const fits=await plaque.locator('.np').evaluate(plate=>{
-      const bounds=plate.getBoundingClientRect();
-      const nodes=[...plate.querySelectorAll('.np-n,.np-d')];
-      return nodes.every(node=>{
-        const name=node.classList.contains('np-n');
-        const compact=plate.closest('.pq-compact');
-        if(parseFloat(getComputedStyle(node).fontSize)<(compact?(name?14:8):(name?24:13)))return false;
-        const range=document.createRange();
-        range.selectNodeContents(node);
-        const rects=[...range.getClientRects()];
-        return rects.length>0&&rects.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&
-          r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+    assert.equal(await plaque.count(),names.length);
+    for(const figure of await plaque.all()){
+      const plaqueBounds=await figure.boundingBox();
+      assert.ok(plaqueBounds.x>=0&&plaqueBounds.x+plaqueBounds.width<=width);
+      const date=await figure.locator('[data-np-date]').textContent();
+      const receiptDates=await page.locator('#complete [data-d-r1]').textContent();
+      assert.match(date,/^\d{1,2} [A-Z]{3} – \d{1,2} [A-Z]{3}$/);
+      assert.match(receiptDates,/ · \d+ billed days?$/);
+      const fits=await figure.locator('.np').evaluate(plate=>{
+        const bounds=plate.getBoundingClientRect();
+        const nodes=[...plate.querySelectorAll('.np-n,.np-d')];
+        return nodes.every(node=>{
+          const name=node.classList.contains('np-n');
+          const compact=plate.closest('.pq-compact');
+          if(parseFloat(getComputedStyle(node).fontSize)<(compact?(name?14:8):(name?24:13)))return false;
+          const range=document.createRange();
+          range.selectNodeContents(node);
+          const rects=[...range.getClientRects()];
+          return rects.length>0&&rects.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&
+            r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+        });
       });
-    });
-    assert.ok(fits,`Plaque text should fit at ${width}px`);
+      assert.ok(fits,`Plaque text should fit at ${width}px`);
+    }
   }
 }
 async function checkCareSpacing(care){
@@ -287,8 +291,17 @@ try{
   await first.page.getByRole('button',{name:'Add another dog'}).click();
   await first.page.locator('[data-next="2"]').click();
   assert.equal(await first.page.locator('[name="dog1-petName"]').getAttribute('aria-invalid'),'true');
+  await first.page.locator('[name="dog1-petName"]').fill('Synthetic dog to restore');
   await first.page.getByRole('button',{name:'Remove dog'}).click();
   assert.equal(await first.page.locator('[name="dog1-petName"]').count(),0);
+  const undo=first.page.getByRole('button',{name:'Undo removal of Synthetic dog to restore'});
+  assert.equal(await undo.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await first.page.locator('.dog-undo-progress').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+  await undo.press('Enter');
+  assert.equal(await first.page.locator('[name="dog1-petName"]').inputValue(),'Synthetic dog to restore');
+  const removeDog=first.page.getByRole('button',{name:'Remove dog'});
+  assert.equal(await removeDog.evaluate(el=>el===document.activeElement),true);
+  await removeDog.click();
   await first.page.getByRole('button',{name:'Add another dog'}).click();
   const dog=first.page.locator('#booking-step-2 .extra-dog');
   for(const [field,value] of [['petName','Synthetic Dog Two'],['breed','Mixed'],['age','3 years']]){
@@ -361,7 +374,13 @@ try{
   await first.page.locator('[data-step-h="2"]').click();
   await secondDogName.fill(longName);
   await first.page.locator('[data-step-h="5"]').click();
-  assert.equal(await first.page.locator('[name="whatsappServiceOptIn"]').isChecked(),false);
+  const agreement=first.page.locator('[name="whatsappServiceOptIn"]');
+  assert.equal(await agreement.isChecked(),false);
+  await first.page.locator('#submit').click();
+  await first.page.getByText('Agree to receive booking updates and your approved invoice on WhatsApp.').waitFor();
+  assert.equal(await agreement.evaluate(el=>el===document.activeElement),true);
+  assert.equal(saved.length,0);
+  await agreement.press('Space');
   await first.page.locator('#submit').click();
   await first.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(await first.page.evaluate(()=>document.activeElement.id),'complete');
@@ -369,7 +388,7 @@ try{
   assert.deepEqual(saved[0].transportLocation,{
     latitude:33.7,longitude:73.08,service:'both',customerConfirmed:true});
   assert.equal(saved[0].transportDropoffLocation,undefined);
-  assert.equal(saved[0].details.whatsappServiceOptIn,undefined);
+  assert.equal(saved[0].details.whatsappServiceOptIn,true);
   await checkPlaque(first.page,['APEX SYNTHETIC CANARY DOG',longName.toUpperCase()]);
   assert.equal(saved[0].additionalDogs[0].petName,longName);
   assert.equal(saved[0].additionalDogs[0].details.cameraCageRequested,true);
@@ -488,6 +507,7 @@ try{
   await moveSyntheticMap(mapped.page,33.701,73.081);
   await mapped.page.locator('#map-confirm').click();
   await mapped.page.locator('#selected-location-link').waitFor({state:'visible'});
+  await mapped.page.locator('#change-gate').click();
   await mapped.page.locator('#choose-map').click();
   await moveSyntheticMap(mapped.page,33.702,73.082);
   await mapped.page.locator('#map-close').click();
@@ -547,7 +567,7 @@ try{
   assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),false);
   await fallback.page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}}));
   await fallback.page.locator('#locate').click();
-  assert.match(await fallback.page.locator('#coordinate-status').innerText(),/permission was not granted/i);
+  assert.match(await fallback.page.locator('#coordinate-status').innerText(),/location access is off/i);
   await pastePin(pinField,'33.7, 73.08');
   assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),true,'Paste uses the same immediate inline review as typing');
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false);
@@ -573,6 +593,86 @@ try{
   assert.match(await named.page.locator('#gate-coordinates').innerText(),/33\.73100, 73\.03800/);
   assert.deepEqual(named.errors,[]);
   await named.page.close();
+
+  // Address search (Places UI Kit) behind its own switch. Google is stubbed:
+  // no key, request or Google data leaves CI. A chosen place only opens our
+  // map near it; the customer must still tap and confirm the exact gate.
+  env.APEX_PLACES_SEARCH_ENABLED='true';env.GOOGLE_MAPS_BROWSER_KEY='AIzaSyntheticBrowserKeyForCiOnly0000';
+  const placesStub=`
+    const PLACES={'synthetic-f7':[33.7206,73.056],'synthetic-murree':[33.907,73.3943]};
+    window.__placesStubOptions=[];window.__releaseSlowPlace=null;
+    class Field extends HTMLElement{constructor(o){super();window.__placesStubOptions.push(o||{});}connectedCallback(){if(!this.firstChild){const i=document.createElement('input');i.setAttribute('aria-label','Search');this.append(i);}}focus(){this.querySelector('input')?.focus();}}
+    class Compact extends HTMLElement{connectedCallback(){const id=this.querySelector('gmp-place-details-place-request')?.getAttribute('place');
+      const finish=()=>{const p=PLACES[id==='slow'?'synthetic-f7':id];if(!p){this.dispatchEvent(new Event('gmp-error'));return;}
+        this.place={location:{lat:()=>p[0],lng:()=>p[1]}};this.textContent='Synthetic place · Google Maps';this.dispatchEvent(new Event('gmp-load'));};
+      if(id==='slow')window.__releaseSlowPlace=finish;else setTimeout(finish,20);}}
+    customElements.define('gmp-basic-place-autocomplete',Field);customElements.define('gmp-place-details-compact',Compact);
+    customElements.define('gmp-place-details-place-request',class extends HTMLElement{});customElements.define('gmp-place-standard-content',class extends HTMLElement{});
+    window.google={maps:{importLibrary:async name=>{if(name!=='places')throw Error('wrong library');return {BasicPlaceAutocompleteElement:Field};}}};
+    setTimeout(()=>window.__apexPlacesReady(),0);`;
+  const searched=await newPage({atTransport:false});
+  const scriptUrls=[];
+  searched.page.on('request',r=>{if(r.url().startsWith('https://maps.googleapis.com/'))scriptUrls.push(r.url());});
+  await searched.page.route('https://maps.googleapis.com/**',route=>route.fulfill({contentType:'application/javascript',body:placesStub}));
+  await searched.page.reload({waitUntil:'domcontentloaded'});
+  await waitForBrowser(searched.page,()=>document.querySelector('#submit')?.disabled===false);
+  await fillBookingThroughDog(searched.page);
+  await searched.page.locator('#transport-pickup').check();
+  await searched.page.locator('#place-search').waitFor({state:'visible'});
+  assert.equal(await searched.page.locator('#place-or').isVisible(),true);
+  assert.equal(await searched.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),true);
+  assert.equal(scriptUrls.length,1);
+  assert.match(scriptUrls[0],/libraries=places/);
+  const options=await searched.page.evaluate(()=>window.__placesStubOptions[0]);
+  assert.deepEqual(options.includedRegionCodes,['pk']);
+  assert.deepEqual(options.locationRestriction,{north:33.84,south:33.43,east:73.3,west:72.81});
+  const pick=id=>searched.page.evaluate(id=>{const f=document.querySelector('#place-search-slot gmp-basic-place-autocomplete');
+    const e=new Event('gmp-select');e.place={id};f.dispatchEvent(e);},id);
+  await pick('synthetic-murree');
+  await searched.page.locator('#coordinate-status').filter({hasText:'outside Islamabad and Rawalpindi'}).waitFor();
+  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
+  assert.equal(await searched.page.locator('#place-card').evaluate(el=>el.classList.contains('bad')),true);
+  await searched.page.locator('#place-again').click();
+  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
+  await pick('slow');
+  await searched.page.locator('#maps-link').fill('33.70000, 73.08000');
+  await searched.page.locator('#confirm-gate').click();
+  await searched.page.evaluate(()=>window.__releaseSlowPlace());
+  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
+  assert.equal(await searched.page.locator('#gate-confirmed').isVisible(),true);
+  assert.match(await searched.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
+  await searched.page.locator('#change-gate').click();
+  await pick('slow');
+  await searched.page.locator('#transport-none').check();
+  await searched.page.evaluate(()=>window.__releaseSlowPlace());
+  await searched.page.locator('#transport-pickup').check();
+  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
+  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
+  await pick('synthetic-f7');
+  await searched.page.locator('#map-status').filter({hasText:'near the place you chose'}).waitFor();
+  assert.deepEqual(await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.7206,lng:73.056});
+  assert.equal(await searched.page.locator('#map-confirm').isDisabled(),true,'A searched place must never confirm itself');
+  await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).emit('click',{lngLat:{lng:73.0567,lat:33.7211}}));
+  await searched.page.locator('#map-confirm').click();
+  assert.equal(await searched.page.locator('#gate-confirmed').isVisible(),true);
+  assert.match(await searched.page.locator('#gate-coordinates').innerText(),/33\.72110, 73\.05670/);
+  await searched.page.locator('#change-gate').click();
+  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
+  assert.deepEqual(searched.errors,[]);
+  await searched.page.close();
+  // Google failing to load restores the existing methods with one line of guidance.
+  const noGoogle=await newPage({atTransport:false});
+  await noGoogle.page.route('https://maps.googleapis.com/**',route=>route.abort());
+  await noGoogle.page.reload({waitUntil:'domcontentloaded'});
+  await waitForBrowser(noGoogle.page,()=>document.querySelector('#submit')?.disabled===false);
+  await fillBookingThroughDog(noGoogle.page);
+  await noGoogle.page.locator('#transport-pickup').check();
+  await noGoogle.page.locator('#coordinate-status').filter({hasText:'Address search isn’t available'}).waitFor();
+  assert.equal(await noGoogle.page.locator('#place-search').isVisible(),false);
+  assert.equal(await noGoogle.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),false);
+  await noGoogle.page.close();
+  delete env.APEX_PLACES_SEARCH_ENABLED;delete env.GOOGLE_MAPS_BROWSER_KEY;
+  console.log('Places search (stubbed Google): primary search, PK and service-area restriction, out-of-area guard, map opens near the place, gate still pinned and confirmed by the customer, fallback when Google fails.');
 
   // Delayed device/provider results cannot reopen a hidden service's map or
   // restore its gate after the customer changes the transport choice.
@@ -755,6 +855,8 @@ try{
   assert.equal(recoveredTiles,0,'Confirmation must work while all tile responses are pending');
   await outagePage.locator('#map-confirm').click();
   assert.match(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);
+  await outagePage.locator('#dropoff-change-gate').click();
+  await outagePage.locator('#dropoff-maps-link').fill('33.7, 73.08');
   await outagePage.locator('#dropoff-choose-map').click();
   assert.equal(await outagePage.locator('#map-loading').isVisible(),false);
   await outagePage.evaluate(()=>{
@@ -843,7 +945,7 @@ try{
   await phoneMap.page.locator('#map-confirm').click();
   await phoneMap.page.locator('#gate-picker').waitFor({state:'hidden'});
   assert.match(await phoneMap.page.locator('#coordinate-status').innerText(),/gate confirmed/i);
-  assert.equal(await phoneMap.page.locator('#choose-map').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await phoneMap.page.locator('#change-gate').evaluate(el=>el===document.activeElement),true);
   assert.deepEqual(phoneMap.errors,[]);
   await phoneMap.page.close();
   console.log('Real mobile MapLibre remained idle for 1.2 seconds and confirmed a tapped gate; basemap data synthetic.');

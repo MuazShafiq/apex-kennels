@@ -151,28 +151,30 @@ try{
   await page.getByRole('button',{name:'Add discount',exact:true}).click();
   await page.locator('#invoice-discounts').getByLabel('Discount amount (PKR)').fill('100');
   assert.match(await page.locator('#invoice-live-preview').innerText(),/8,000/);
-  assert.equal(await page.getByRole('button',{name:'Approve snapshot',exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Approve & issue',exact:true}).isVisible(),false);
   await page.getByRole('button',{name:'Move line 2 up',exact:true}).click();
   assert.equal(await page.locator('#invoice-rows fieldset').nth(0).getByLabel('Description').inputValue(),'Owner custom charge');
-  await page.getByRole('button',{name:'Undo last change',exact:true}).click();
-  editFailure=true;await page.getByRole('button',{name:'Save invoice changes',exact:true}).click();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  editFailure=true;await page.getByRole('button',{name:'Save changes',exact:true}).click();
   await page.locator('#edit-error').waitFor({state:'visible'});
   assert.equal(await page.locator('#edit-error').evaluate(el=>el===document.activeElement),true);
   assert.equal(await page.locator('#invoice-rows fieldset').last().getByLabel('Description').inputValue(),'Owner custom charge');
   editFailure=false;
-  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save invoice changes',exact:true}).click()]);
+  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save changes',exact:true}).click()]);
   assert.equal(fixture.revision,2);assert.equal(fixture.snapshot.quote.totalPkr,8000);
   assert.equal(await page.locator('#invoice-rows fieldset').last().getByLabel('Description').inputValue(),'Owner custom charge');
-  await page.getByRole('button',{name:'Reset to calculated defaults',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Reset to calculated estimate',exact:true}).isVisible(),false);
+  await page.getByRole('button',{name:'Add line',exact:true}).click();
+  await page.getByRole('button',{name:'Reset to calculated estimate',exact:true}).click();
   assert.match(await page.locator('#invoice-live-preview').innerText(),/7,500/);
-  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save invoice changes',exact:true}).click()]);
+  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save changes',exact:true}).click()]);
   assert.equal(fixture.snapshot.quote.totalPkr,7500);
   assert.equal(fixture.snapshot.ownerOverride.history.at(-1).action,'reset');
   await page.getByRole('button',{name:'Add line',exact:true}).click();
   await page.locator('#invoice-rows fieldset').last().getByLabel('Unit price (PKR)').fill('200');
-  await page.getByRole('button',{name:'Reset to calculated defaults',exact:true}).click();
-  await page.getByRole('button',{name:'Undo last change',exact:true}).click();
-  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save invoice changes',exact:true}).click()]);
+  await page.getByRole('button',{name:'Reset to calculated estimate',exact:true}).click();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Save changes',exact:true}).click()]);
   assert.equal(fixture.snapshot.quote.totalPkr,7700);assert.equal(fixture.snapshot.ownerOverride.history.at(-1).action,'edit');
   pass('owner arbitrary rows, discounts, reorder, undo, save/reopen/reset and accessible failure preserve edits');
   reset();await goReview();
@@ -182,7 +184,7 @@ try{
   await page.getByLabel('Consenting WhatsApp number').fill('03000000000');
   await page.getByLabel('Consent time (UTC ISO timestamp)').fill(new Date().toISOString());
   await page.getByLabel('Consent evidence reference',{exact:true}).fill('Synthetic browser invoice PDF opt-in reference');
-  await confirm();await submit('Approve, issue & send');
+  await confirm();await submit('Approve & send invoice');
   assert.equal(invoice.snapshot.deliveryRequested,true);assert.equal(invoice.status,'issued');
   assert.equal(delivery.state,'provider_accepted');assert.equal(effects.approvals,1);assert.equal(effects.issues,1);assert.equal(effects.queued,1);assert.equal(effects.provider,1);
   assert.equal(await page.getByText('Invoice status: issued. Delivery: provider_accepted.',{exact:true}).count(),1);
@@ -236,7 +238,7 @@ try{
   try{
     reset();await goReview();
     assert.equal(await page.getByLabel('Consenting WhatsApp number').count(),0);
-    assert.equal(await page.getByRole('button',{name:'Approve, issue & send',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Approve & send invoice',exact:true}).count(),0);
     const forbidden=await context.request.post(origin+'/staff/invoices/approve',{headers:{Origin:origin},
       form:{id:fixture.snapshot.booking.id,revision:'1',confirmed:'true',intent:'issue_and_send'},
       maxRedirects:0});
@@ -252,12 +254,12 @@ try{
     env.APEX_INVOICE_ISSUANCE_ENABLED='false';
     await goReview();
     assert.equal(await page.getByRole('button',{name:'Approve & issue',exact:true}).count(),0);
-    await confirm();await submit('Approve snapshot');
+    await confirm();await submit('Approve');
     assert.equal(invoice.status,'approved');
     assert.equal((await post('issue')).status(),503);
     env.APEX_INVOICE_ISSUANCE_ENABLED='true';
     await page.reload();
-    await confirm();await submit('Issue invoice PDF');
+    await confirm();await submit('Issue invoice 2300');
     assert.equal(invoice.status,'issued');
     assert.equal(invoice.snapshot.deliveryRequested,false);
     assert.equal(invoice.snapshot.consent,undefined);
@@ -273,10 +275,10 @@ try{
   reset();const recoveryInput={bookingId:fixture.snapshot.booking.id,revision:1,confirmed:true,transportVerified:false,fuelVerified:false,deliveryRequested:true,consent:{phone:'03000000000',purpose:'invoice_pdf',consentedAt:new Date().toISOString(),evidence:'Synthetic recovery consent'}};
   await deps.approveInvoice(env.DATABASE_URL,recoveryInput,owner,{enabled:'true',issuanceEnabled:'true',deliveryEnabled:'true',ownerEmail:owner,bankDetailsJson:JSON.stringify(bank)});
   await page.goto(origin+'/staff/invoices/view?id='+invoice.id);
-  assert.equal(await page.getByRole('button',{name:'Continue approved delivery'}).count(),1);
-  await confirm();await submit('Continue approved delivery');
+  assert.equal(await page.getByRole('button',{name:'Issue & send invoice'}).count(),1);
+  await confirm();await submit('Issue & send invoice');
   assert.equal(invoice.status,'issued');assert.equal(delivery.state,'provider_accepted');
-  pass('interrupted combined approval resumes through Continue approved delivery');
+  pass('interrupted combined approval resumes through Issue & send invoice');
 
   delivery={state:'failed',attempts:1,updatedAt:new Date().toISOString(),providerMessageId:null,errorKind:'failed'};
   await page.reload();

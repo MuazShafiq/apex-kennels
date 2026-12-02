@@ -7,11 +7,13 @@ export const CLOSED_BOOKING_STATUSES = ['declined','cancelled','completed'] as c
 export type StaffFilter = { status: 'all' | 'closed' | BookingStatus; query: string };
 export const matchesStaffStatus = (status: BookingStatus, filter: StaffFilter['status']) =>
   filter === 'all' || filter === status || (filter === 'closed' && CLOSED_BOOKING_STATUSES.some(closed => closed === status));
+export type StaffRosterDog = {name:string;camera:boolean|null};
 export type StaffBooking = {
   id: string;
   status: BookingStatus;
   customerName: string;
   petNames: string;
+  dogs?: StaffRosterDog[];
   email: string | null;
   phone: string | null;
   startDate: string;
@@ -44,6 +46,7 @@ export function parseStaffFilter(url: URL): StaffFilter {
 type RawBooking = {
   id:string; status:BookingStatus; customer_name:string; pet_names:string; email:string|null; phone:string|null;
   pet_breeds:string|null; pet_count:number;
+  dogs:{name:string;camera:boolean|null;hasCare:boolean}[];
   start_date:string; end_date:string; accommodation_type:string|null; created_at:string; external_submission_id:string|null;
 };
 type RequestDetails = { booking_id:string; pickup_dropoff_requested:boolean|null; camera_cage_requested:boolean|null };
@@ -59,6 +62,11 @@ export async function listStaffBookings(dbUrl: string, filter: StaffFilter): Pro
              c.full_name AS customer_name, c.email, c.phone,
              coalesce(string_agg(DISTINCT p.name, ', '), '') AS pet_names,
              string_agg(DISTINCT nullif(p.breed, ''), ', ') AS pet_breeds, count(p.id)::int AS pet_count,
+             coalesce(jsonb_agg(jsonb_build_object(
+               'name',p.name,'camera',to_jsonb(bp)->'care_details'->'cameraCageRequested',
+               'hasCare',to_jsonb(bp)->>'care_details' IS NOT NULL
+             ) ORDER BY (to_jsonb(bp)->>'care_details' IS NOT NULL),p.name,p.id)
+               FILTER (WHERE p.id IS NOT NULL),'[]'::jsonb) AS dogs,
              b.start_date::text AS start_date, b.end_date::text AS end_date,
              b.accommodation_type, b.created_at::text AS created_at,
              b.external_submission_id
@@ -115,10 +123,14 @@ export async function listStaffBookings(dbUrl: string, filter: StaffFilter): Pro
     return result.rows.map(row=>{
       const request=details.get(row.id);
       const estimate=estimates.get(row.id);
+      const onePrimary=row.dogs?.filter(dog=>!dog.hasCare).length===1;
+      const dogs=row.dogs?.map(({name,camera,hasCare})=>({
+        name,camera:hasCare?camera:onePrimary?request?.camera_cage_requested??null:null
+      }));
       const total=estimate?.total&&/^\d+$/.test(estimate.total)?Number(estimate.total):undefined;
       return {
         checkedInAt:checkIns.get(row.id),transportService:transport.get(row.id),
-        id:row.id,status:row.status,customerName:row.customer_name,petNames:row.pet_names,
+        id:row.id,status:row.status,customerName:row.customer_name,petNames:row.pet_names,dogs,
         petBreeds:row.pet_breeds??undefined,petCount:row.pet_count,
         cameraCageRequested:request?.camera_cage_requested,transportRequested:request?.pickup_dropoff_requested,
         savedEstimatePkr:typeof total==='number'&&Number.isSafeInteger(total)?total:undefined,

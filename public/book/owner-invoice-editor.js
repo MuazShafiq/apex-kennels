@@ -3,10 +3,28 @@
 const root=document.getElementById('owner-editor');if(!root)return;
 const byId=id=>document.getElementById(id),saved=JSON.parse(byId('editor-current').value),defaults=JSON.parse(byId('editor-defaults').value);
 let quote=structuredClone(saved),undo=[],dirty=false,busy=false,pendingAction='edit';
-const approvalButtons=()=>[...document.querySelectorAll('form[action="/staff/invoices/approve"] button')];
+const approvalForm=document.querySelector('form[action="/staff/invoices/approve"]');
+const approvalButton=approvalForm.querySelector('button');
+const approvalReason=byId('approve-reason');
+const approvalReady=byId('approve-ready');
+const consentFields=['phone','consentedAt','evidence'].map(name=>approvalForm.elements.namedItem(name)).filter(Boolean);
+const canIssue=approvalButton.value==='issue_only';
+function updateApproval(){
+ const wantsDelivery=consentFields.some(field=>field.value.trim());
+ const hasConsent=consentFields.length>0&&consentFields.every(field=>field.value.trim());
+ if(canIssue&&consentFields.length){
+  approvalButton.value=hasConsent?'issue_and_send':'issue_only';
+  approvalButton.textContent=hasConsent?'Approve & send invoice':'Approve & issue';
+  approvalReason.textContent=hasConsent?'WhatsApp agreement recorded for this invoice.':wantsDelivery?'Complete all WhatsApp agreement fields or leave them blank.':'No WhatsApp agreement recorded for this invoice.';
+ }
+ approvalButton.disabled=dirty||(wantsDelivery&&!hasConsent);
+ approvalForm.hidden=dirty;
+ approvalReady.hidden=dirty||(wantsDelivery&&!hasConsent)||!approvalForm.matches(':valid');
+}
+approvalForm.addEventListener('input',updateApproval);
 const status=message=>{byId('edit-status').textContent=message;};
 function error(message){const e=byId('edit-error');e.textContent=message;e.hidden=false;e.focus();}
-function remember(){pendingAction='edit';undo.push(structuredClone(quote));if(undo.length>40)undo.shift();dirty=true;approvalButtons().forEach(b=>b.disabled=true);status('Unsaved invoice changes. Save before approval.');}
+function remember(){pendingAction='edit';undo.push(structuredClone(quote));if(undo.length>40)undo.shift();dirty=true;updateApproval();status('Unsaved invoice changes. Save before approval.');}
 function button(label,run){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',run);return b;}
 function input(row,key,label,type='text'){
  const wrap=document.createElement('label');wrap.textContent=label;
@@ -30,6 +48,10 @@ function preview(){
  for(const row of quote.discounts){if(!money(row.amountPkr)||!row.label.trim()||row.label.length>160)valid=false;discount+=row.amountPkr;const p=document.createElement('p');p.textContent=row.label+' · − PKR '+row.amountPkr;box.append(p);}
  const total=subtotal-discount;if(!money(subtotal)||!money(discount)||!money(total))valid=false;
  const p=document.createElement('p');p.textContent=valid?'Final total: PKR '+total.toLocaleString('en-PK')+' · Variance from calculation: PKR '+(total-defaults.totalPkr).toLocaleString('en-PK'):'Enter valid whole amounts. Discounts must not exceed the subtotal.';box.append(p);
+ byId('editor-actions').hidden=!dirty;
+ byId('reset-invoice-edit').hidden=!dirty;
+ byId('edit-total').textContent=valid?'PKR '+total.toLocaleString('en-PK'):'';
+ updateApproval();
  byId('save-invoice-edit').disabled=busy||!valid||!dirty;byId('undo-invoice-edit').disabled=busy||!undo.length;
 }
 function render(){renderRows(quote.lines,'invoice-rows',false);renderRows(quote.discounts,'invoice-discounts',true);preview();}

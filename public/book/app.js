@@ -18,12 +18,29 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
   const dropoffPanel=document.getElementById('dropoff-location');
   const SERVICE_BOUNDS=[[72.81,33.43],[73.30,33.84]];
+  // Transport words and states follow the canonical design board (2 Dec 2026):
+  // one status line per gate with a tone (guidance, busy, err; found and ok are announced only).
   const locationErrors={
-    OUT_OF_SERVICE_AREA:'Pickup and drop-off are available only in Islamabad and Rawalpindi.',
-    NOT_EXACT_PIN:'This link has no exact gate pin. In Google Maps, zoom in and touch and hold the vehicle entrance away from any place label. Share that pin, or paste its latitude, longitude.',
-    LINK_UNAVAILABLE:'Google Maps could not open this share link. Open it in Maps and copy the pin’s latitude, longitude, or choose your gate on the map.',
-    UNSUPPORTED_LINK:'Paste a Google Maps pin link or its latitude, longitude, or choose your gate on the map.'
+    OUT_OF_SERVICE_AREA:'This point is outside Islamabad and Rawalpindi, so we can’t offer transport there.',
+    NOT_EXACT_PIN:'This link doesn’t have an exact gate pin. In Google Maps, touch and hold your gate until a red pin drops and share it, or paste its latitude, longitude.',
+    LINK_UNAVAILABLE:'Google Maps couldn’t open that link. Choose your gate on the map, or paste the pin’s latitude, longitude.',
+    UNSUPPORTED_LINK:'Paste a Google Maps pin link or the pin’s latitude, longitude, or choose your gate on the map.'
   };
+  const gateMessages={
+    network:'We couldn’t check that link. Check your connection, or paste the pin’s latitude, longitude.',
+    gpsDenied:'Location access is off. Choose on the map, or paste your gate’s pin instead.',
+    gpsNone:'We couldn’t find your location. Choose on the map, or paste your gate’s pin instead.',
+    typing:'Enter the pin’s latitude, longitude, or press Done to check a link.',
+    moved:'Map moved. Confirm the gate again.',
+    place:'Place found. Choose the exact gate on the map.',
+    mapDown:'The map didn’t load. Paste your gate’s pin, or use your current location.',
+    searching:'Finding that place…',
+    searchNear:'Map opened near the place you chose. Pin the exact vehicle entrance, then confirm.',
+    searchOut:'That place is outside Islamabad and Rawalpindi, so we can’t offer transport there. Search again or choose on the map.',
+    searchFail:'We couldn’t open that place. Search again, or choose your gate on the map.',
+    searchDown:'Address search isn’t available right now. Choose on the map, use your current location, or paste a link.'
+  };
+  const sourceLabels={'Map pin':'Placed on our map','Google Maps pin':'From your Google Maps link','Exact pin':'From your coordinates','Current location':'From your current location'};
   let requestId=crypto.randomUUID();
   const traitNames=['friendly','fears','climber','foodSensitivities','barksExcessively','allergies','biteHistory','medicalConditions'];
   let challenge=null,turnstileId=null,sending=false;
@@ -51,6 +68,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   // Exact candidates and confirmed gates are separate. No source can confirm itself.
   function locationControl(prefix){
     const name=prefix?'drop-off':'pickup';
+    const title=prefix?'Drop-off':'Pickup';
     const input=document.getElementById(prefix+'maps-link');
     const google=document.getElementById(prefix+'google-gate');
     const status=document.getElementById(prefix+'coordinate-status');
@@ -59,6 +77,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const choose=document.getElementById(prefix+'choose-map');
     const review=document.getElementById(prefix+'gate-review');
     const confirm=document.getElementById(prefix+'confirm-gate');
+    const change=document.getElementById(prefix+'change-gate');
     const card=document.getElementById(prefix+'gate-card');
     const state=document.getElementById(prefix+'gate-state');
     const coordinates=document.getElementById(prefix+'gate-coordinates');
@@ -70,70 +89,96 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const chooseLabel=primaryLabel.textContent;
     const confirmedNote=card.querySelector('[data-confirmed-note]');
     let point=null,candidate=null,mapStart=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
+    function setStatus(text,tone,fromLink){
+      if(status.textContent!==text)status.textContent=text;
+      if(text&&tone)status.dataset.tone=tone;else delete status.dataset.tone;
+      if(tone==='err'&&fromLink)input.setAttribute('aria-invalid','true');
+      else if(!input.closest('.bad'))input.removeAttribute('aria-invalid');
+    }
+    function setReview(visible){review.hidden=!visible;confirm.hidden=!visible;}
     function renderCandidate(){
       card.hidden=!candidate;
       confirmed.hidden=!point;
       confirmedNote.hidden=!point;
-      if(point&&choose.parentNode===primaryAction){
-        confirmed.parentNode.insertBefore(choose,document.getElementById(prefix+'change-gate'));
+      if(candidate&&choose.parentNode===primaryAction){
+        confirmed.parentNode.insertBefore(choose,change);
         choose.classList.add('tl');
         primaryLabel.textContent='Adjust on map';
-      }else if(!point&&choose.parentNode!==primaryAction){
+      }else if(!candidate&&choose.parentNode!==primaryAction){
         primaryAction.prepend(choose);
         choose.classList.remove('tl');
         primaryLabel.textContent=chooseLabel;
       }
+      choose.hidden=!!point;
+      link.hidden=!point;
       methods.hidden=!!point;
       card.classList.toggle('ok',!!point);
       state.classList.toggle('ok',!!point);
-      state.textContent=point?'Confirmed':candidate?'Check your pin':'Not set';
+      state.textContent=point?'Confirmed':candidate?'Check and confirm':'Not set';
+      state.classList.toggle('warn',!point&&!!candidate);
       updateSummary();
     }
-    function clear(text){
-      point=null;candidate=null;mapStart=null;review.hidden=true;link.hidden=true;link.removeAttribute('href');
-      const guidance=text||'No '+name+' gate selected';
-      if(status.textContent!==guidance)status.textContent=guidance;
+    function clear(text,tone,fromLink){
+      point=null;candidate=null;mapStart=null;setReview(false);link.hidden=true;link.removeAttribute('href');
+      setStatus(text||'',tone,fromLink);
       renderCandidate();
     }
     function setCandidate(latitude,longitude,source){
       if(!inServiceArea(latitude,longitude)){
-        clear('Pickup and drop-off are available only in Islamabad and Rawalpindi.');return false;
+        clear(locationErrors.OUT_OF_SERVICE_AREA,'err',source==='Exact pin'||source==='Google Maps pin');return false;
       }
       point=null;mapStart=null;
       candidate={latitude:Math.round(latitude*1e7)/1e7,longitude:Math.round(longitude*1e7)/1e7};
       fallbackCandidate=source!=='Map pin';
-      review.hidden=!fallbackCandidate;
-      const guidance=(source||'Pin')+' selected. Check the vehicle entrance and confirm this gate.';
-      if(status.textContent!==guidance)status.textContent=guidance;
+      setReview(fallbackCandidate);
+      setStatus(title+' pin found. Check it, then confirm this gate.','found');
       link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(candidate.latitude+','+candidate.longitude);
-      link.hidden=false;
       coordinates.textContent=candidate.latitude.toFixed(5)+', '+candidate.longitude.toFixed(5);
-      sourceText.textContent=source||'Selected pin';
+      sourceText.textContent=sourceLabels[source]||source||'Selected pin';
       renderCandidate();
       return true;
     }
     function confirmCandidate(){
       if(!candidate)return;
-      point={...candidate};review.hidden=true;
-      status.textContent=name==='pickup'?'Pickup vehicle gate confirmed.':'Drop-off vehicle gate confirmed.';
+      point={...candidate};setReview(false);
+      setStatus(title+' gate confirmed.','ok');
       renderCandidate();
     }
     const control={
       name,choose,slot:document.getElementById(prefix+'map-slot'),
       point:()=>point,candidate:()=>candidate,mapStart:()=>mapStart,setCandidate,confirm:confirmCandidate,
       canReviewInline:()=>!!candidate&&!point&&fallbackCandidate,
-      showFallbackReview:visible=>{review.hidden=!visible||!candidate||!!point||!fallbackCandidate;},
+      showFallbackReview:visible=>{setReview(visible&&!!candidate&&!point&&fallbackCandidate);},
+      mapUnavailable:()=>{if(!candidate&&!point)setStatus(gateMessages.mapDown,'err');},
       openGoogle:()=>{google.open=true;input.focus();},
-      invalidate:()=>{input.value='';clear('Map moved. Confirm the vehicle gate again.');},
+      invalidate:()=>{input.value='';clear(gateMessages.moved);},
       focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
-      cancelPending:()=>{version++;},
-      reset:()=>{version++;uncommitted=false;input.value='';clear();}
+      restoreMapFocus:()=> (point?change:choose).focus(),
+      cancelPending:()=>{version++;control.onCancelSearch?.();},
+      // A searched place only positions the map; the customer still pins and confirms the gate.
+      openNear:(latitude,longitude,intent)=>{
+        version++;uncommitted=false;input.value='';clear(gateMessages.searchNear);
+        mapStart={latitude,longitude,search:true};gateMap.open(control,intent);
+      },
+      beginSearch:()=>{
+        const requestVersion=++version;
+        const intent=gateMap.userIntent();
+        uncommitted=false;clear(gateMessages.searching,'busy');
+        return {intent,isCurrent:()=>requestVersion===version&&gateMap.hasIntent(intent)&&!control.slot.closest('[hidden]')};
+      },
+      say:setStatus,
+      onCancelSearch:null,
+      onReset:null,
+      reset:(focus=false)=>{
+        version++;uncommitted=false;input.value='';clear();
+        if(!control.onReset?.(focus)&&focus)control.openGoogle();
+      }
     };
-    confirm.addEventListener('click',confirmCandidate);
-    const openMap=()=>{version++;gateMap.open(control);};
+    confirm.addEventListener('click',()=>{confirmCandidate();change.focus();});
+    const openMap=()=>{control.cancelPending();gateMap.open(control);};
     choose.addEventListener('click',openMap);
-    document.getElementById(prefix+'change-gate').addEventListener('click',()=>{
-      gateMap.closeFor(control);control.reset();control.openGoogle();
+    change.addEventListener('click',()=>{
+      gateMap.closeFor(control);control.reset(true);
     });
     async function resolve(value,requestVersion,intent){
       try{
@@ -141,15 +186,15 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         const data=await response.json();if(requestVersion!==version)return;
         if(!response.ok){
           const code=data?.code;
-          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK);return;
+          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK,'err',true);return;
         }
         if(data.mapStart){
-          clear('Place found. Choose the exact vehicle entrance on the map.');
+          clear(gateMessages.place);
           mapStart=data.mapStart;
           gateMap.open(control,intent);
         }else setCandidate(data.latitude,data.longitude,'Google Maps pin');
       }catch{
-        if(requestVersion===version)clear('Could not read that link. Check your connection or paste the exact latitude, longitude.');
+        if(requestVersion===version)clear(gateMessages.network,'err',true);
       }
     }
     function readInput(){
@@ -157,7 +202,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       uncommitted=false;
       const requestVersion=++version,value=input.value.trim();
       const intent=gateMap.userIntent();
-      clear(value?'Reading gate pin…':undefined);
+      clear(value?'Checking your link…':undefined,value?'busy':undefined);
       if(value)void resolve(value,requestVersion,intent);
     }
     input.addEventListener('paste',()=>{
@@ -167,7 +212,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     input.addEventListener('input',event=>{
       const pasted=pastePending||event.inputType==='insertFromPaste';
       pastePending=false;
-      version++;gateMap.closeFor(control);gateMap.userIntent();
+      control.cancelPending();gateMap.closeFor(control);gateMap.userIntent();
       uncommitted=true;
       // Numeric input can preview a local candidate without opening a map or
       // stealing focus. Every subsequent edit still invalidates confirmation.
@@ -178,7 +223,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         setCandidate(pair.latitude,pair.longitude,'Exact pin');return;
       }
       if(pasted){readInput();return;}
-      clear(value?'Enter latitude, longitude. For a typed link, press Done or leave this field to check it.':undefined);
+      clear(value?gateMessages.typing:undefined);
     });
     input.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.isComposing)return;
@@ -187,13 +232,14 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     input.addEventListener('change',readInput);
     locate.addEventListener('click',()=>{
-      version++;uncommitted=false;gateMap.closeFor(control);input.value='';
-      if(!navigator.geolocation){clear('Device location is unavailable. Choose on the map or paste a Google Maps gate link.');return;}
-      const requestVersion=version;gateMap.userIntent();clear('Finding your location…');
+      control.cancelPending();uncommitted=false;gateMap.closeFor(control);input.value='';
+      gateMap.userIntent();
+      if(!navigator.geolocation){clear(gateMessages.gpsNone,'err');return;}
+      const requestVersion=version;clear('Finding your location…','busy');
       navigator.geolocation.getCurrentPosition(result=>{
         if(requestVersion===version)setCandidate(result.coords.latitude,result.coords.longitude,'Current location');
-      },()=>{
-        if(requestVersion===version)clear('Location permission was not granted or your location is unavailable. Choose on the map or paste a Google Maps gate link.');
+      },error=>{
+        if(requestVersion===version)clear(error?.code===1?gateMessages.gpsDenied:gateMessages.gpsNone,'err');
       },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
     });
     return control;
@@ -233,13 +279,13 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       loading.textContent=failed||contextLost?'Map unavailable':'Loading map…';
       fallback.textContent=inline?'Review this pin without the map':'Use a Google Maps link or GPS instead';
       if(failed||contextLost){
-        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the vehicle gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
+        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
         return;
       }
       if(ready&&active?.mapStart()){
-        status.textContent='This map is near the shared place. Move the map or tap the exact vehicle entrance.';return;
+        status.textContent=active.mapStart().search?'This map is near the place you chose. Move the map or tap the exact gate.':'This map is near the shared place. Move the map or tap the exact gate.';return;
       }
-      status.textContent=!ready?'Loading the map. Link, coordinate and GPS selection also work without it.':!closeEnough?'Zoom in to the vehicle entrance, then place the pin at your gate.':active?.candidate()?'Check the pin is at the vehicle entrance, then confirm.':'Move the map or tap your vehicle gate, then confirm.';
+      status.textContent=!ready?'Loading the map. Link, coordinates and GPS also work without it.':!closeEnough?'Zoom in to the entrance, then place the pin on your gate.':active?.candidate()?'Check the pin is on your gate, then confirm.':'Move the map or tap your gate, then confirm.';
     }
     function fail(){
       clearTimeout(loadTimer);
@@ -260,7 +306,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       if(active){
         active.showFallbackReview(true);
         active.choose.setAttribute('aria-expanded','false');
-        if(restoreFocus)active.choose.focus();
+        if(restoreFocus)active.restoreMapFocus();
       }
     }
     async function open(control,intent){
@@ -334,13 +380,15 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     fallback.addEventListener('click',()=>{
       const control=active;
+      const down=failed||contextLost;
       close(false);
+      if(down)control?.mapUnavailable();
       if(control?.canReviewInline())control.focus();else control?.openGoogle();
     });
     panel.addEventListener('cancel',event=>{event.preventDefault();close();});
     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
     confirm.addEventListener('click',()=>{if(!confirm.disabled&&active){active.confirm();close();}});
-    return {open,userIntent:()=>++intentVersion,closeFor:control=>{if(active===control)close(false,false);},closeHidden:()=>{if(active&&active.slot.closest('[hidden]'))close(false);}};
+    return {open,userIntent:()=>++intentVersion,hasIntent:intent=>intent===intentVersion,closeFor:control=>{if(active===control)close(false,false);},closeHidden:()=>{if(active&&active.slot.closest('[hidden]'))close(false);}};
   })();
   function displayTransport(){
     const pickupOn=pickupRequested.checked,dropoffOn=dropoffRequested.checked;
@@ -380,7 +428,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   function field(data,name){return String(data.get(name)||'').trim();}
   function optional(data,name){return field(data,name)||undefined;}
   const extraDogs=[];
-  let dogSequence=0;
+  let dogSequence=0,removedDog=null;
   const dogBody=$('#booking-step-2');
   const careBody=$('#booking-step-4');
   const dogGrid=$('.grid',dogBody);
@@ -422,8 +470,66 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     addDog.disabled=extraDogs.length>=3;
   }
 
+  function clearDogUndo(){
+    if(!removedDog)return;
+    clearTimeout(removedDog.timer);
+    removedDog.row.remove();
+    removedDog=null;
+  }
+
+  function removeDog(dog,remove){
+    clearDogUndo();
+    const {prefix,identity,care}=dog;
+    const index=extraDogs.indexOf(dog);
+    const name=field(new FormData(form),prefix+'petName')||'Dog '+(index+2);
+    const careAfter=care.nextSibling;
+    const row=document.createElement('div');
+    row.className='dog-undo';
+    row.innerHTML='<span class="dog-undo-text" role="status"><span class="dog-undo-tag" aria-hidden="true"></span><span><b></b> removed from this request.</span></span>'
+      +'<button type="button" class="dog-undo-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>'
+      +'<i class="dog-undo-progress" aria-hidden="true"></i>';
+    $('.dog-undo-tag',row).textContent='DOG '+(index+2);
+    $('b',row).textContent=name;
+    const button=$('button',row);
+    button.setAttribute('aria-label','Undo removal of '+name);
+    extraDogs.splice(index,1);
+    identity.replaceWith(row);
+    care.remove();
+    refreshDogs();
+    updateSummary();
+    showErrors(1,{});
+    const removal={row,remaining:12000,started:0,timer:null};
+    removedDog=removal;
+    function pause(){
+      if(removal.timer===null)return;
+      clearTimeout(removal.timer);
+      removal.timer=null;
+      removal.remaining-=performance.now()-removal.started;
+    }
+    function resume(){
+      if(removedDog!==removal||removal.timer!==null||row.matches(':hover,:focus-within'))return;
+      removal.started=performance.now();
+      removal.timer=setTimeout(clearDogUndo,Math.max(0,removal.remaining));
+    }
+    row.addEventListener('mouseenter',pause);
+    row.addEventListener('focusin',pause);
+    row.addEventListener('mouseleave',resume);
+    row.addEventListener('focusout',()=>queueMicrotask(resume));
+    button.addEventListener('click',()=>{
+      row.before(identity);
+      careBody.insertBefore(care,careAfter);
+      extraDogs.splice(index,0,dog);
+      clearDogUndo();
+      updateSummary();
+      remove.focus();
+    });
+    resume();
+    button.focus();
+  }
+
   addDog.addEventListener('click',()=>{
     if(extraDogs.length>=3)return;
+    clearDogUndo();
     const prefix='dog'+(++dogSequence)+'-';
     const identity=document.createElement('section');
     const care=cloneDogFields(primaryCare,prefix);
@@ -441,15 +547,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     careBody.insertBefore(care,$('.nav-row',careBody));
     const dog={prefix,identity,care,heading,careHeading};
     extraDogs.push(dog);
-    remove.addEventListener('click',()=>{
-      extraDogs.splice(extraDogs.indexOf(dog),1);
-      identity.remove();
-      care.remove();
-      refreshDogs();
-      updateSummary();
-      showErrors(1,{});
-      addDog.focus();
-    });
+    remove.addEventListener('click',()=>removeDog(dog,remove));
     refreshDogs();
     updateSummary();
     $('input',grid).focus();
@@ -477,16 +575,16 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const needsTransport=choice!=='none';
     if(!needsTransport&&!noTransport.checked){
       pickupRequested.focus();
-      throw new Error('Select pickup, drop-off, or no transport needed.');
+      throw new Error('Choose pickup, drop-off, both, or no transport.');
     }
     const primary=choice==='dropoff'?dropoff:pickup;
     if(needsTransport&&!primary.point()){
       primary.focus();
-      throw new Error('Select the '+(choice==='dropoff'?'drop-off':'pickup')+' vehicle gate and confirm it.');
+      throw new Error('Set and confirm the '+(choice==='dropoff'?'drop-off':'pickup')+' gate.');
     }
     if(choice==='both'&&!sameDropoff.checked&&!dropoff.point()){
       dropoff.focus();
-      throw new Error('Select the separate drop-off vehicle gate and confirm it.');
+      throw new Error('Set and confirm the drop-off gate.');
     }
     const details={
       ownerAddress:field(data,'ownerAddress'),
@@ -529,6 +627,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   const complete=$('#complete');
   let receiptStage=$('.plq-stage',complete);
   const expandedStage=receiptStage;
+  const expandedFigure=$('figure',expandedStage);
   const approvedStage=$('#approved-receipt-plaque').content.firstElementChild.cloneNode(true);
   for(const stage of [expandedStage,approvedStage])mountPlaqueLighting($('[data-plaque]',stage));
   const sendLabel=$('[data-send-l]',submit);
@@ -585,9 +684,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   function transportLabel(){
     const choice=transportChoice();
     if(choice==='none')return noTransport.checked?'None':'';
-    const gate=control=>control.point()?'gate confirmed':'gate not set';
+    const gate=control=>control.point()?'gate confirmed':control.candidate()?'gate to confirm':'gate not set';
     if(choice==='both'){
-      return sameDropoff.checked?'Pickup and drop-off · '+gate(pickup)
+      return sameDropoff.checked?'Pickup and drop-off, same gate · '+gate(pickup)
         :'Pickup · '+gate(pickup)+', drop-off · '+gate(dropoff);
     }
     return choice==='pickup'?'Pickup · '+gate(pickup):'Drop-off · '+gate(dropoff);
@@ -705,7 +804,8 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         phone:'Add your phone number.',
         emergencyContactPhone:'Add an emergency contact number.',
         ownerAddress:'Add your home address.',
-        termsAccepted:'Please read and accept the boarding terms.'
+        termsAccepted:'Please read and accept the boarding terms.',
+        whatsappServiceOptIn:'Agree to receive booking updates and your approved invoice on WhatsApp.'
       });
       if(!errors.phone&&field(data,'phone').replace(/\D/g,'').length<10)errors.phone='That number looks too short.';
       if(form.elements.email.validity.typeMismatch)errors.email='Check the email address, or leave it blank.';
@@ -860,41 +960,69 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   summaryViewport.addEventListener('change',()=>{if(mobileSummary.open)mobileSummary.close();});
 
   function showConfirmation(booking,s,transport){
-    const names=[booking.petName,...(booking.additionalDogs||[]).map(dog=>dog.petName)];
+    const dogs=[booking,...(booking.additionalDogs||[])];
+    const names=dogs.map(dog=>dog.petName);
+    const multi=dogs.length>1;
     const useApproved=names.length===1&&Array.from(names[0]).length<=10;
     const nextStage=useApproved?approvedStage:expandedStage;
     if(receiptStage!==nextStage){receiptStage.replaceWith(nextStage);receiptStage=nextStage;}
     complete.classList.toggle('receipt-approved',useApproved);
-    const plaque=$('[data-plaque]',receiptStage);
+    $$('.extra-receipt-plaque',expandedStage).forEach(figure=>figure.remove());
+    receiptStage.classList.toggle('receipt-plaques',multi);
     const space=!extraDogs.length&&s.space==='no'?'Standard':s.spaceSummary;
     const receipt={
       '[data-d-r1]':dateFormat.format(s.start).replaceAll(',','')+' – '+dateFormat.format(s.end).replaceAll(',','')
         +' · '+billedDays(s.days),
       '[data-d-r2]':space,
       '[data-d-r3]':transport,
-      '[data-d-r4]':rupees(s.total),
-      '[data-d-space]':space,
-      '[data-d-sub]':s.space==='yes'?'24/7 CCTV':'Boarding',
-      '[data-np-date]':(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase(),
-      '[data-d-days]':billedDays(s.days)
+      '[data-d-r4]':rupees(s.total)
     };
     for(const [selector,value] of Object.entries(receipt))$(selector,complete).textContent=value;
-    plaque.classList.toggle('pq-multiple',names.length>1);
-    plaque.classList.toggle('pq-compact',!useApproved&&names.length===1&&Array.from(names[0]).length<=30);
-    const engravingSlot=$('[data-np-name]',plaque);
-    if(useApproved)engravingSlot.textContent=names[0].toLocaleUpperCase();
-    else engravingSlot.replaceChildren(...names.map(name=>{
-      const engraving=document.createElement('span');
-      engraving.className='np-n';
-      engraving.textContent=name.toLocaleUpperCase();
-      return engraving;
-    }));
+    const roster=$('[data-d-roster]',complete);
+    $('[data-d-roster-row]',complete).hidden=!multi;
+    roster.replaceChildren();
+    const date=(plaqueDateFormat.format(s.start)+' – '+plaqueDateFormat.format(s.end)).toUpperCase();
+    const figures=dogs.map((dog,index)=>{
+      const camera=dog.details.cameraCageRequested===true;
+      if(multi){
+        const row=document.createElement('li');
+        const name=document.createElement('span');
+        name.textContent=dog.petName;
+        const spaceTag=document.createElement('small');
+        spaceTag.classList.toggle('camera',camera);
+        spaceTag.textContent=camera?'Camera':'Standard';
+        row.append(name,spaceTag);
+        roster.append(row);
+      }
+      const figure=index?expandedFigure.cloneNode(true):$('figure',receiptStage);
+      if(index){
+        figure.classList.add('extra-receipt-plaque');
+        receiptStage.append(figure);
+      }
+      const plaque=$('[data-plaque]',figure);
+      if(index)mountPlaqueLighting(plaque);
+      plaque.classList.toggle('pq-compact',!useApproved&&Array.from(dog.petName).length<=30);
+      $('[data-d-space]',figure).textContent=camera?'Camera cage':'Standard';
+      $('[data-d-sub]',figure).textContent=camera?'24/7 CCTV':'Boarding';
+      $('[data-np-date]',figure).textContent=date;
+      $('[data-d-days]',figure).textContent=billedDays(s.days);
+      const engravingSlot=$('[data-np-name]',figure);
+      if(useApproved)engravingSlot.textContent=dog.petName.toLocaleUpperCase();
+      else {
+        const name=document.createElement('span');
+        name.className='np-n';
+        name.textContent=dog.petName.toLocaleUpperCase();
+        engravingSlot.replaceChildren(name);
+      }
+      return engravingSlot;
+    });
     formView.hidden=true;
     complete.hidden=false;
     document.body.classList.add('sent');
     complete.focus({preventScroll:true});
     complete.scrollIntoView({block:'start'});
     if(useApproved){
+      const engravingSlot=figures[0];
       const plate=engravingSlot.parentElement;
       const fit=()=>{
         let size=6.1;
@@ -908,6 +1036,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   }
 
   $('[data-restart]',complete).addEventListener('click',()=>{
+    clearDogUndo();
     form.reset();
     for(const dog of extraDogs.splice(0)){dog.identity.remove();dog.care.remove();}
     refreshDogs();
@@ -1013,6 +1142,120 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     retrySecurity.disabled=false;
   }
 
+  // Address and landmark search (Google Places UI Kit). Off unless the config
+  // carries a browser key. Google renders the field, suggestions and the place
+  // card with their attribution; a chosen place only opens our map near it.
+  // Nothing from Google is stored or sent with the booking.
+  const placeSearch=(function(){
+    const RESTRICT={north:SERVICE_BOUNDS[1][1],south:SERVICE_BOUNDS[0][1],east:SERVICE_BOUNDS[1][0],west:SERVICE_BOUNDS[0][0]};
+    let started=false,failed=false;
+    const gates=[[pickup,''],[dropoff,'dropoff-']].map(([control,pre])=>{
+      const box=document.getElementById(pre+'place-search');
+      return {control,pre,box,or:document.getElementById(pre+'place-or'),methods:box.parentNode.querySelector('.methods'),
+        slot:document.getElementById(pre+'place-search-slot'),card:document.getElementById(pre+'place-card'),
+        cardSlot:document.getElementById(pre+'place-card-slot'),hint:document.getElementById(pre+'place-hint'),
+        again:document.getElementById(pre+'place-again'),cancelDetails:null,lib:null};
+    });
+    function fallback(say){
+      if(failed)return;failed=true;
+      for(const g of gates){
+        const restoreFocus=g.box.contains(document.activeElement);
+        const wasPending=!!g.cancelDetails;
+        resetCard(g);
+        g.box.hidden=true;g.or.hidden=true;g.methods.classList.remove('alt');
+        if(say&&(wasPending||!g.control.candidate()&&!g.control.point()&&!g.control.mapStart()))
+          g.control.say(gateMessages.searchDown);
+        if(restoreFocus)g.control.choose.focus();
+      }
+    }
+    function loadMaps(key){
+      if(window.google?.maps?.importLibrary)return Promise.resolve();
+      return new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(new Error('places timeout')),10000);
+        window.__apexPlacesReady=()=>{clearTimeout(timer);resolve();};
+        window.gm_authFailure=()=>{clearTimeout(timer);fallback(true);reject(new Error('places auth'));};
+        const script=document.createElement('script');
+        script.async=true;
+        script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&libraries=places&region=PK&callback=__apexPlacesReady';
+        script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('places unavailable'));};
+        document.head.append(script);
+      });
+    }
+    function resetCard(g){
+      g.cancelDetails?.();g.cancelDetails=null;g.card.hidden=true;g.card.classList.remove('bad');g.cardSlot.replaceChildren();g.hint.hidden=false;
+    }
+    function mount(g){
+      const field=new g.lib.BasicPlaceAutocompleteElement({includedRegionCodes:['pk'],locationRestriction:RESTRICT});
+      field.setAttribute('aria-labelledby',g.pre+'place-search-label');
+      field.addEventListener('gmp-select',event=>{if(field.parentNode===g.slot&&!failed)select(g,event);});
+      field.addEventListener('input',()=>g.control.onCancelSearch?.());
+      field.addEventListener('gmp-error',()=>{if(field.parentNode===g.slot)fallback(true);});
+      g.slot.replaceChildren(field);
+      return field;
+    }
+    function select(g,event){
+      const id=event?.place?.id||event?.placePrediction?.toPlace?.()?.id;
+      if(!id)return;
+      resetCard(g);
+      const {intent,isCurrent}=g.control.beginSearch();
+      const details=document.createElement('gmp-place-details-compact');
+      details.setAttribute('orientation','horizontal');
+      const request=document.createElement('gmp-place-details-place-request');
+      request.setAttribute('place',id);
+      details.append(request,document.createElement('gmp-place-standard-content'));
+      const lifecycle=new AbortController();
+      function stop(){clearTimeout(timer);lifecycle.abort();}
+      function finish(){
+        const current=isCurrent();
+        stop();g.cancelDetails=null;
+        if(!current){resetCard(g);g.control.say('');}
+        return current;
+      }
+      function fail(){
+        if(finish())g.control.say(gateMessages.searchFail,'err');
+      }
+      const timer=setTimeout(fail,10000);
+      g.cancelDetails=stop;
+      details.addEventListener('gmp-error',fail,{signal:lifecycle.signal});
+      details.addEventListener('gmp-load',()=>{
+        if(!finish())return;
+        const location=details.place?.location;
+        const latitude=typeof location?.lat==='function'?location.lat():location?.lat;
+        const longitude=typeof location?.lng==='function'?location.lng():location?.lng;
+        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){g.control.say(gateMessages.searchFail,'err');return;}
+        if(!inServiceArea(latitude,longitude)){g.card.classList.add('bad');g.control.say(gateMessages.searchOut,'err');return;}
+        g.control.openNear(latitude,longitude,intent);
+      },{signal:lifecycle.signal});
+      g.cardSlot.append(details);g.card.hidden=false;g.hint.hidden=true;
+    }
+    async function start(key){
+      if(started||typeof key!=='string'||!key.trim())return;
+      started=true;
+      try{
+        await loadMaps(key.trim());
+        const lib=await window.google.maps.importLibrary('places');
+        if(!lib?.BasicPlaceAutocompleteElement)throw new Error('places unavailable');
+        if(failed)return;
+        for(const g of gates){
+          g.lib=lib;mount(g);
+          g.again.addEventListener('click',()=>{resetCard(g);g.control.say('');mount(g).focus?.();});
+          g.control.onReset=focus=>{
+            resetCard(g);
+            if(failed)return false;
+            const field=mount(g);
+            if(focus)field.focus();
+            return true;
+          };
+          g.control.onCancelSearch=()=>{
+            if(g.cancelDetails){resetCard(g);g.control.say('');}
+          };
+          g.box.hidden=false;g.or.hidden=false;g.methods.classList.add('alt');
+        }
+      }catch{fallback(true);}
+    }
+    return {start};
+  })();
+
   async function checkBookingAvailability(){
     retrySecurity.disabled=true;
     availability.textContent='Checking online booking availability…';
@@ -1025,6 +1268,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       bookingCheckFailed('Could not check booking availability. Try again.');
       return;
     }
+    if(config?.places?.key)void placeSearch.start(config.places.key);
     if(config?.enabled===false){
       challenge=null;
       submit.disabled=true;

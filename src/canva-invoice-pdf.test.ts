@@ -6,6 +6,7 @@ import {inflateSync} from 'node:zlib';
 import {
   renderCanvaStaffPdf,renderCanvaApprovedPdf,drawCanvaIbanSingleLine,layoutCanvaValue,layoutCanvaItems
 } from './canva-invoice-pdf.ts';
+import {renderBrandedStaffPdf} from './branded-invoice-pdf.ts';
 import type {ReviewSnapshot} from './staff-saved-review.ts';
 import type {ApprovalSnapshot} from './invoice-approval.ts';
 import {handleWorkerRequest} from './cloudflare-worker.ts';
@@ -464,4 +465,8 @@ test('largest valid safe-integer quantity and money fit dynamic Canva numeric co
   s.quote.discounts=[];s.quote.subtotalPkr=Number.MAX_SAFE_INTEGER;s.quote.totalPkr=Number.MAX_SAFE_INTEGER;
   const rows=await savedText(await renderCanvaStaffPdf(s,'2026-11-07',blank));
   assert.equal(rows.filter(r=>r.text===Number.MAX_SAFE_INTEGER.toLocaleString('en-PK')).length,5);
+  const branded=await savedText(await renderBrandedStaffPdf(s,'2026-11-07',readFileSync('public/invoice/branded-artwork.pdf')));
+  const largest=Number.MAX_SAFE_INTEGER.toLocaleString('en-PK');
+  assert.ok(branded.filter(row=>row.text.includes(largest)).length>=3);
+
 });

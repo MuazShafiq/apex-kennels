@@ -121,7 +121,7 @@ test('one confirmed approval runs issue and dispatch; interrupted approved inten
   assert.equal((await invoiceStaffRoute(req('issue',{}),{...allEnabled,APEX_INVOICE_WHATSAPP_ENABLED:'false'},owner,deps)).status,503);
   assert.deepEqual(calls,[]);
   const html=renderInvoiceApprovalPage({invoice:approved,approvalEnabled:true,issuanceEnabled:true,sendEnabled:false});
-  assert.doesNotMatch(html,/Continue approved delivery/);assert.match(html,/delivery intent is saved/);
+  assert.doesNotMatch(html,/Issue &amp; send invoice/);assert.match(html,/delivery intent is saved/);
 });
 
 test('owner page escapes content, shows frozen evidence, and exposes only safe recovery actions',()=>{
@@ -129,16 +129,16 @@ test('owner page escapes content, shows frozen evidence, and exposes only safe r
   const base={invoice:{...item,status:'issued' as const},approvalEnabled:true,issuanceEnabled:true,sendEnabled:true};
   const status=(state:'queued'|'sending'|'failed'|'ambiguous'|'provider_accepted'|'delivered',providerMessageId:string|null=null,attempts=1)=>({...base,delivery:{state,attempts,updatedAt:new Date().toISOString(),providerMessageId,errorKind:null}});
   const queued=renderInvoiceApprovalPage(status('queued'));
-  assert.match(queued,/Resume queued delivery/);assert.doesNotMatch(queued,/<script>/);
+  assert.match(queued,/Resume sending/);assert.doesNotMatch(queued,/<script>/);
   assert.match(queued,/preview\.pdf/);assert.doesNotMatch(queued,/draft\/saved\.pdf/);
   assert.match(renderInvoiceApprovalPage(status('ambiguous')),/Save reconciliation/);
   assert.match(renderInvoiceApprovalPage(status('failed')),/Retry failed delivery/);
   assert.doesNotMatch(renderInvoiceApprovalPage(status('failed','wamid.synthetic_123456')),/Retry failed delivery/);
   assert.doesNotMatch(renderInvoiceApprovalPage(status('failed',null,3)),/Retry failed delivery/);
-  assert.doesNotMatch(renderInvoiceApprovalPage(status('delivered')),/Send approved invoice|Retry failed delivery|Save reconciliation/);
+  assert.doesNotMatch(renderInvoiceApprovalPage(status('delivered')),/Send on WhatsApp|Retry failed delivery|Save reconciliation/);
   delete base.invoice.snapshot.consent;
   assert.match(renderInvoiceApprovalPage(base),/No invoice PDF WhatsApp consent/);
-  assert.doesNotMatch(renderInvoiceApprovalPage(base),/Send approved invoice/);
+  assert.doesNotMatch(renderInvoiceApprovalPage(base),/Send on WhatsApp/);
 });
 
 test('owner edit route accepts only bounded rows and exact revision; signed owner gate also protects editor mutations',async()=>{

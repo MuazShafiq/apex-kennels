@@ -41,6 +41,26 @@ import {resolveSharedGoogleMapsPin,type SharedPinResolution} from './shared-map-
 import {readPinForm,renderStaffPinChecker} from './staff-location.ts';
 import {readStaffBookingDetail,renderStaffBookingDetail,parseStaffBookingId,type StaffBookingDetail} from './staff-booking-detail.ts';
 
+// Places UI Kit search loads Google's Maps JavaScript API only when explicitly
+// switched on. The key is a referrer-restricted browser key, never a server key.
+function placesSearchKey(env:WorkerEnv):string|null{
+  const key=env.GOOGLE_MAPS_BROWSER_KEY?.trim();
+  return env.APEX_PLACES_SEARCH_ENABLED==='true'&&key&&/^[A-Za-z0-9_-]{20,80}$/.test(key)?key:null;
+}
+// Google's documented allowlist for the Maps JavaScript API, added to /book only
+// while search is on. Everything else stays as strict as the closed preview.
+function bookingCsp(env:WorkerEnv):string{
+  const g=!!placesSearchKey(env);
+  return "default-src 'none'; script-src 'self' https://challenges.cloudflare.com"+
+    (g?" 'unsafe-eval' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com blob:":"")+"; "+
+    "style-src 'self' 'unsafe-inline'"+(g?" https://fonts.googleapis.com":"")+"; font-src 'self'"+(g?" https://fonts.gstatic.com":"")+"; "+
+    "img-src 'self' data: blob:"+(g?" https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com":"")+"; "+
+    "connect-src 'self' https://tiles.openfreemap.org"+(g?" https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:":"")+"; "+
+    "worker-src 'self'"+(g?" blob:":"")+"; "+
+    "frame-src https://challenges.cloudflare.com"+(g?" https://*.google.com":"")+"; form-action 'self'; "+
+    "base-uri 'none'; frame-ancestors 'none'";
+}
+
 export type WorkerEnv = {
   APEX_INVOICE_APPROVAL_ENABLED?:string;
   APEX_INVOICE_ISSUANCE_ENABLED?:string;
@@ -64,6 +84,10 @@ export type WorkerEnv = {
   GEOAPIFY_API_KEY?:string;
   APEX_FIXED_ROUTE_VERIFICATION?:string;
   TURNSTILE_SITE_KEY?: string;
+  /** Address and landmark search on /book (Google Places UI Kit). Off unless both are set. */
+  APEX_PLACES_SEARCH_ENABLED?: string;
+  /** Browser key, restricted in Google Cloud to the booking origins and to Maps JavaScript API + Places UI Kit. */
+  GOOGLE_MAPS_BROWSER_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   ASSETS?: {fetch(request:Request):Promise<Response>};
   WHATSAPP_ALERTS_ENABLED?: string;
@@ -407,11 +431,7 @@ export async function handleWorkerRequest(
       const headers=new Headers(response.headers);
       headers.set('X-Content-Type-Options','nosniff');
       headers.set('X-Robots-Tag','noindex, nofollow');
-      headers.set('Content-Security-Policy',
-        "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; "+
-        "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'; "+
-        "frame-src https://challenges.cloudflare.com; form-action 'self'; "+
-        "base-uri 'none'; frame-ancestors 'none'");
+      headers.set('Content-Security-Policy',bookingCsp(env));
       return new Response(response.body,{status:response.status,headers});
     }catch{return json({error:'Booking page unavailable'},503);}
   }
@@ -478,7 +498,9 @@ export async function handleWorkerRequest(
     if(request.method!=='GET')return json({error:'Method not allowed'},405,{Allow:'GET'});
     const enabled=env.APEX_PUBLIC_BOOKING_ENABLED==='true' && !!env.DATABASE_URL &&
       !!env.TURNSTILE_SITE_KEY && !!env.TURNSTILE_SECRET_KEY;
-    return json(enabled?{enabled:true,siteKey:env.TURNSTILE_SITE_KEY}:{enabled:false});
+    const placesKey=placesSearchKey(env);
+    const places=placesKey?{places:{key:placesKey}}:{};
+    return json(enabled?{enabled:true,siteKey:env.TURNSTILE_SITE_KEY,...places}:{enabled:false,...places});
   }
   if(path==='/api/book'){
     if(request.method!=='POST')return json({error:'Method not allowed'},405,{Allow:'POST'});

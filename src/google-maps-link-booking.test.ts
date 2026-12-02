@@ -89,7 +89,11 @@ test('book page lazily loads one pinned local map and keeps private credentials 
   assert.match(js,/https:\/\/tiles\.openfreemap\.org\/styles\/liberty/);
   assert.match(html,/OpenFreeMap/);
   assert.equal((html.match(/id="map-canvas"/g)||[]).length,1);
-  assert.doesNotMatch(html,/place-search|Geoapify/);
+  // The retired Geoapify autocomplete stays gone. Address search is now Google's
+  // Places UI Kit (owner decision, 2 Dec 2026): hidden until the config carries a browser key.
+  assert.doesNotMatch(html,/Geoapify/);
+  assert.match(html,/id="place-search" data-place-search hidden/);
+  assert.match(js,/BasicPlaceAutocompleteElement\(\{includedRegionCodes:\['pk'\],locationRestriction:RESTRICT\}\)/);
   assert.doesNotMatch(js,/api\/book\/search/);
   assert.doesNotMatch(js,/GEOAPIFY_API_KEY|TOMTOM_API_KEY|google\.maps\.api|api\/book\/places/);
 });
@@ -111,7 +115,7 @@ test('customer-facing booking retains service details, exact six terms and no re
     assert.match(html,new RegExp('id="'+id+'"'));
   }
   assert.match(html,/Which trips do you need\?/);
-  assert.match(html,/Drop off at the same point/);
+  assert.match(html,/Drop off at the same gate/);
   assert.doesNotMatch(html,/name="transportChoice" value="both"/);
   assert.match(js,/noTransport\.checked/);
   assert.doesNotMatch(html,/Camera cage requested\?|id="map"/);

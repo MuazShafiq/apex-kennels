@@ -536,11 +536,9 @@ body {
   border-color: rgba(18, 7, 9, 0.7);
 }
 .bk .in:focus-visible {
-  outline: 2px solid var(--raven);
-  outline-offset: 3px;
+  outline: none;
   border-color: var(--raven);
-  box-shadow: 0 0 0 4px rgba(253, 110, 110, 0.28);
-  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--raven);
 }
 .bk .hint {
   font-size: 13.5px;
@@ -727,9 +725,18 @@ body {
 .bk .card:has(input:focus-visible) {
   outline: 2px solid var(--raven);
   outline-offset: 3px;
-  box-shadow:
-    inset 0 0 0 2px var(--raven),
-    0 0 0 7px rgba(253, 110, 110, 0.28);
+}
+.bk .card.cam:has(input:focus-visible) {
+  outline-offset: 5px;
+}
+.bk .card:has(input:checked)::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 2px solid var(--raven);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
 }
 .bk .card.cam {
   background: radial-gradient(120% 90% at 30% 0%, #e6f2f9, #cfe3ee 78%);
@@ -848,7 +855,7 @@ body {
 }
 .bk .row:has(input:focus-visible) {
   outline: 2px solid var(--raven);
-  outline-offset: 2px;
+  outline-offset: 3px;
   box-shadow:
     inset 0 0 0 2px var(--raven),
     0 0 0 7px rgba(253, 110, 110, 0.28);
@@ -951,7 +958,7 @@ body {
 .bk .tbox:has(input:focus-visible),
 .bk .chk:has(input:focus-visible) {
   outline: 2px solid var(--raven);
-  outline-offset: 2px;
+  outline-offset: 3px;
   box-shadow:
     inset 0 0 0 2px var(--raven),
     0 0 0 7px rgba(253, 110, 110, 0.28);
@@ -999,21 +1006,60 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 6px 16px;
+  align-items: center;
+  gap: 8px 16px;
 }
 .bk .gate-h h3 {
   font-size: 18px;
   font-weight: 850;
   letter-spacing: -0.02em;
 }
+/* Transport state chip: Not set, Check and confirm, Confirmed (canonical design, 2 Dec 2026) */
 .bk .gate-h .gs {
-  font-size: 13px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(18, 7, 9, 0.16);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.bk .gate-h .gs::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.bk .gate-h .gs.warn {
+  background: #fff3f2;
+  box-shadow: inset 0 0 0 1px rgba(158, 18, 43, 0.26);
   color: var(--coralD);
 }
+.bk .gate-h .gs.warn::before {
+  background: currentColor;
+  box-shadow: none;
+}
 .bk .gate-h .gs.ok {
-  color: #1e6b3a;
+  background: #e2f2e7;
+  box-shadow: inset 0 0 0 1px rgba(29, 107, 59, 0.28);
+  color: #1d6b3b;
+}
+.bk .gate-h .gs.ok::before {
+  width: 5px;
+  height: 9px;
+  margin: 0 1px 2px;
+  border-radius: 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  box-shadow: none;
 }
 .bk .gate p.gp {
   margin-top: 4px;
@@ -1096,6 +1142,129 @@ body {
 }
 .bk .m-gps:focus-visible {
   border-radius: 14px;
+}
+/* Address and landmark search (Places UI Kit). Google renders the field, the
+   suggestion list and the place card with their Google Maps attribution; we set
+   only size, position and the light colour scheme. A chosen place opens our map
+   near it and never becomes the gate. */
+.bk .psr {
+  margin-top: 16px;
+}
+.bk .psr[hidden],
+.bk .psr-or[hidden],
+.bk .psr-place[hidden],
+.bk .psr-h[hidden] {
+  display: none;
+}
+.bk .psr-l {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--raven);
+}
+.bk .psr-kit {
+  color-scheme: light;
+}
+.bk .psr-kit gmp-basic-place-autocomplete {
+  display: block;
+  width: 100%;
+  color-scheme: light;
+}
+.bk .psr-place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+@media (max-width: 560px) {
+  .bk .psr-place {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 8px;
+  }
+  .bk .psr-place > button { justify-self: end; }
+}
+.bk .psr-place.bad {
+  box-shadow: 0 0 0 1.5px var(--err);
+}
+.bk .psr-card {
+  min-width: 0;
+}
+.bk .psr-card gmp-place-details-compact {
+  width: 100%;
+  color-scheme: light;
+  background-color: transparent;
+}
+.bk .psr-h {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.bk .psr-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.bk .psr-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.bk .methods.alt {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+.bk .methods.alt .m-map,
+.bk .methods.alt .m-gps {
+  min-height: 54px;
+  padding: 10px 14px;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--raven);
+  box-shadow: inset 0 0 0 1.5px rgba(18, 7, 9, 0.16);
+  font-size: 15px;
+  font-weight: 700;
+  transform: none;
+}
+.bk .methods.alt .m-map:hover,
+.bk .methods.alt .m-gps:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(18, 7, 9, 0.36);
+}
+.bk .methods.alt .m-map .ico {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+.bk .methods.alt .m-map .ico svg {
+  width: 18px;
+  height: 18px;
+}
+.bk .methods.alt .m-map b {
+  font-size: 15px;
+  font-weight: 700;
+}
+@container bk (max-width:460px) {
+  .bk .methods.alt {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .bk .linkrow {
   margin-top: 16px;
@@ -2453,20 +2622,78 @@ body {
 .bk .closed-msg {
   margin-bottom: 0;
 }
+/* One status line per gate. Found and confirmed are announced only: the card and chip show them. */
 .bk .gate-status {
-  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 14px;
   font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
-.bk .gate-review {
-  margin-top: 8px;
+.bk .gate-status:empty {
+  display: none;
 }
-.bk .gate-review .gate-confirm {
-  margin-top: 12px;
-  height: auto;
-  min-height: 46px;
-  padding: 10px 16px;
+.bk .gate-status[data-tone="busy"]::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(18, 7, 9, 0.15);
+  border-top-color: var(--raven);
+  animation: gate-spin 0.8s linear infinite;
+}
+.bk .gate-status[data-tone="err"] {
+  color: var(--err);
+}
+.bk .gate-status[data-tone="err"]::before {
+  content: "!";
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1.5px;
+  border-radius: 50%;
+  background: var(--err);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+.bk .gate-status[data-tone="found"],
+.bk .gate-status[data-tone="ok"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes gate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk .gate-status[data-tone="busy"]::before {
+    animation-duration: 2.4s;
+  }
+}
+.bk .linkrow .in[aria-invalid="true"] {
+  border-color: var(--err);
+}
+.bk .cand .acts .gate-confirm {
+  height: 46px;
+  padding: 0 44px 0 20px;
+  font-size: 15px;
 }
 .bk .gate .tl,
 .bk details.how summary {
@@ -2792,3 +3019,30 @@ body.gate-map-open {
   white-space:normal;
   text-align:right;
 }
+
+.agreement-scope { margin: 6px 0 0 36px; }
+
+.bk .dog-undo{position:relative;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:30px 0 0;padding:12px 12px 12px 14px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px var(--line),0 12px 26px -22px rgba(18,7,9,.5);overflow:hidden;font-size:15px;line-height:1.4;color:var(--ink2);animation:bkUndo .28s cubic-bezier(.2,.7,.2,1) both}
+.bk .dog-undo-text{display:flex;align-items:center;gap:10px;flex:1 1 210px;min-width:0}
+.bk .dog-undo-text>span:last-child{min-width:0;overflow-wrap:anywhere}
+.bk .dog-undo b{font-weight:800;color:var(--raven)}
+.bk .dog-undo-tag{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:7px;border:1.5px dashed rgba(18,7,9,.3);color:var(--muted);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;font-weight:700;letter-spacing:.18em}
+.bk .dog-undo-button{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 14px 0 12px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(18,7,9,.85);color:var(--raven);font-size:14.5px;font-weight:700}
+.bk .dog-undo-button:hover{background:var(--raven);color:#fff}
+.bk .dog-undo-button svg{flex:none}
+.bk .dog-undo-progress{position:absolute;left:14px;right:14px;bottom:0;height:1.5px;opacity:.8;border-radius:2px;background:var(--coral);transform-origin:0 50%;animation:bkUndoT 12s linear both}
+.bk .dog-undo:hover .dog-undo-progress,.bk .dog-undo:focus-within .dog-undo-progress{animation-play-state:paused}
+@keyframes bkUndo{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes bkUndoT{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.bk .dog-undo{animation:none}.bk .dog-undo-progress{display:none}}
+.bk .dog-undo-button:focus-visible{outline:2px solid var(--raven);outline-offset:3px}
+
+.bk .receipt-plaques{display:grid;gap:30px}
+.bk .receipt-plaques .plq-fig{min-width:0}
+.bk .sent-list div:has(.receipt-dog-roster){align-items:flex-start}
+.bk .sent-list dd:has(.receipt-dog-roster){flex:1;min-width:0;max-width:340px}
+.bk .receipt-dog-roster{display:grid;gap:8px;list-style:none}
+.bk .receipt-dog-roster li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:2px 10px}
+.bk .receipt-dog-roster li span{font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.bk .receipt-dog-roster small{margin-top:1px;padding:2px 6px;border-radius:5px;background:#eceff2;color:#3e3438;font:700 9.5px/1.4 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+.bk .receipt-dog-roster small.camera{background:#ddeff9;color:#14465f}

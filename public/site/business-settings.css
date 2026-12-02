@@ -42,3 +42,39 @@
 .settings-access-role h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
 .settings-access-role p{margin:8px 0 0;color:var(--muted);line-height:1.4}
 .settings-access-note{margin-top:12px;color:var(--muted)}
+
+.settings section.settings-reach{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0;padding:0;overflow:hidden}
+.settings section.settings-reach>div{padding:20px 22px}
+.settings section.settings-reach>div+div{border-left:1px solid var(--hair);background:#F6FAFC}
+.settings section.settings-reach h2{margin:0;display:flex;align-items:center;gap:9px;font-size:16px;font-weight:850;letter-spacing:-.015em}
+.settings section.settings-reach h2 i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-style:normal}
+.settings section.settings-reach .settings-reach-live h2 i{background:#e4f4eb;color:#216244}
+.settings section.settings-reach .settings-reach-fixed h2 i{background:#e9edf0;color:#53464e}
+.settings section.settings-reach p.rd{margin:6px 0 0;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.settings section.settings-reach ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:9px}
+.settings section.settings-reach li{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;font-size:14px;line-height:1.4}
+.settings section.settings-reach li b{font-weight:750}
+.settings section.settings-reach li span{color:var(--muted)}
+.settings section.settings-reach{margin-left:248px;max-width:980px}
+.settings section.settings-reach h2{border:0;padding:0}
+.settings-scope{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.settings-scope span,.settings-fixed{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:5px;background:#e4f4eb;color:#216244;font:700 9.5px/1.2 'Apex JetBrains',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.settings-scope .settings-scope-neutral,.settings-fixed{background:#e9edf0;color:var(--muted)}
+.settings-fixed{margin-inline-start:7px}
+.settings-sections a{gap:9px}
+.settings-sections a>span{font:700 10px/1.2 'Apex JetBrains',monospace}
+.settings :is(button,input,a):focus-visible{outline-offset:3px;box-shadow:none}
+.settings :is(button,input,a):focus-visible:is(.settings-bar *){outline-color:var(--powder)}
+.settings input:not([type=radio],[type=checkbox]):focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--raven);border-color:var(--raven)}
+@media(max-width:1023px){
+  .settings section.settings-reach{margin-left:0}
+  .settings-sections{mask-image:linear-gradient(to right,#000 calc(100% - 18px),transparent)}
+}
+@media(max-width:760px){
+  .settings section.settings-reach{grid-template-columns:minmax(0,1fr)}
+  .settings section.settings-reach>div{padding:16px 16px 18px}
+  .settings section.settings-reach>div+div{border-left:0;border-top:1px solid var(--hair)}
+  .settings section.settings-reach ul{gap:7px;margin-top:10px}
+  .settings section.settings-reach li{font-size:13.5px;line-height:1.38}
+  .settings section.settings-reach h2{font-size:15px}
+}

@@ -342,6 +342,14 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 
 .physical-nameplate h1{margin:0;min-width:0;font-size:max(20px,calc(clamp(34px,4.2vw,50px) * var(--name-scale, 1)));font-weight:900;letter-spacing:-.025em;line-height:1;overflow-wrap:anywhere;text-transform:uppercase;background:linear-gradient(#fff 0%,#f2f5f8 38%,#ced7df 56%,#e9eef2 76%,#fff);background-clip:text;color:transparent;filter:drop-shadow(0 2px 2px #000c)}
 .physical-nameplate h1:focus{outline:none}
+.physical-nameplate.roll-call{display:grid;width:100%}
+.physical-nameplate.roll-call::after{content:"";position:absolute;inset:0;border-style:solid;border-width:12px 30px;border-image:url(/site/v106/staff-nameplate-frame.png) 160 376 / 12px 30px stretch;pointer-events:none}
+.physical-nameplate.roll-call::before{mask-image:linear-gradient(180deg,transparent,#000 70%)}
+.physical-nameplate .roll-names{display:grid;gap:6px;padding-bottom:10px;border-bottom:1px solid #bfe3f429;color:#eef7ff;background:none;filter:none;font-size:clamp(20px,2vw,24px)}
+.roll-dog{display:grid;align-items:baseline;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 9px}
+.roll-dog small{font:700 9px/1.3 'Apex JetBrains',monospace;letter-spacing:.08em;color:#bfe3f4}
+.roll-dog small:last-child{text-align:right}
+
 .physical-dates{display:flex;gap:10px;align-items:center;min-width:0;font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere}
 .physical-dates::before{content:"";flex:none;width:3px;height:22px;background:#ff4d55;transform:skewX(-23deg)}
 .plaque-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#dce8ee}
@@ -487,6 +495,14 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
   const names=b.pets.length?b.pets.map(pet=>pet.name).join(' · '):'No linked pets';
   // The approved plaque scales longer engravings from an eight-character name.
   const nameScale=Math.min(1,8/Math.max(1,Array.from(names.toUpperCase()).length));
+  const primaryPets=b.pets.filter(pet=>!pet.care_details);
+  const nameplate=b.pets.length>1
+    ? '<div class="physical-nameplate roll-call"><h1 class="roll-names" tabindex="-1">'+b.pets.map((pet,index)=>{
+        const camera=pet.care_details?.cameraCageRequested??(pet===primaryPets[0]&&primaryPets.length===1?b.cameraCageRequested:null);
+        return '<span class="roll-dog"><small>Dog '+(index+1)+'</small><span>'+esc(pet.name)+'</span><small>'
+          +(camera===true?'Camera':camera===false?'Standard':'Not recorded')+'</small></span>';
+      }).join('')+'</h1>'
+    : '<div class="physical-nameplate" style="--name-scale:'+nameScale.toFixed(3)+'"><h1 tabindex="-1">'+esc(names)+'</h1>';
   const breeds=[...new Set(b.pets.map(pet=>pet.breed).filter(Boolean))].join(', ');
   const meta=[breeds,b.pets.length===1?b.petGender:null,b.pets.length===1?b.petAgeDescription:null,
     'Owner '+b.customerName,'Received '+dateTime(b.createdAt)].filter(Boolean).join(' · ');
@@ -513,7 +529,7 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
    +(navigation?.previous?'<a href="'+esc(navigation.previous.href)+'">Previous: '+esc(navigation.previous.name)+'</a>':'')
    +(navigation?.next?'<a href="'+esc(navigation.next.href)+'">Next: '+esc(navigation.next.name)+'</a>':'')+'</div></nav>'
    +'<div class="detail-hero"><header class="booking-plaque"><span class="booking-ref">REF <span class="booking-ref-slash">/</span> '+esc(b.id.slice(0,8).toUpperCase())+'</span>'
-   +'<div class="physical-nameplate" style="--name-scale:'+nameScale.toFixed(3)+'"><h1 tabindex="-1">'+esc(names)+'</h1><span class="physical-dates" aria-hidden="true">'+esc(plateDates)+'</span></div>'
+   +nameplate+'<span class="physical-dates" aria-hidden="true">'+esc(plateDates)+'</span></div>'
    +'<div><div class="plaque-status"><span class="chip" data-status="'+esc(checkedIn?'checked-in':b.status)+'">'+esc(status)+'</span>'
    +(latest?'<span>'+esc(eventLabels[latest.action])+' by '+esc(latest.actor)+' · '+esc(dateTime(latest.recorded_at))+'</span>':'')
    +'</div><p class="plaque-meta">'+esc(meta)+'</p></div></header>'+renderEstimateSummary(saved,chrome?.estimatePreview,b)+'</div>'

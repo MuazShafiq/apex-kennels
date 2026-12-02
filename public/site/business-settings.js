@@ -177,7 +177,8 @@ if (bar) {
     const changes = element('review-changes');
     changes.replaceChildren();
     const text = value => typeof value === 'number' ? money.format(value) : value ?? '—';
-    for (const key of differences(card)) {
+    const changed = differences(card);
+    for (const key of changed) {
       const line = document.createElement('tr');
       for (const value of [labels[key], text(state.card[key]), text(card[key])]) {
         const cell = document.createElement('td');
@@ -188,9 +189,16 @@ if (bar) {
     }
     const impact = element('review-impact');
     impact.replaceChildren();
-    for (const [count,description] of [[state.impact.issued,'issued invoices unchanged'],[state.impact.saved,'saved estimates kept'],[state.impact.open,'open requests repriced']]) {
+    const scope = [];
+    if (changed.some(key=>['stdDaily','cameraDaily','packageDiscount'].includes(key)))
+      scope.push('Rate changes reach website price figures, /book, new and unsaved estimates, invoice drafts and new Stay Log Fact posts.');
+    if (changed.some(key=>!['stdDaily','cameraDaily','packageDiscount','freshnessHours'].includes(key)))
+      scope.push('Transport changes reach new and unsaved estimates and invoice drafts only.');
+    if (changed.includes('freshnessHours')) scope.push('Fuel freshness changes reach invoice checks only.');
+    scope.push(state.impact.saved+' saved estimates kept',state.impact.issued+' issued invoices unchanged');
+    for (const description of scope) {
       const item = document.createElement('li');
-      item.textContent = count+' '+description;
+      item.textContent = description;
       impact.append(item);
     }
     startChoices[0].checked = true;

@@ -541,13 +541,23 @@
 
                 <div class="gate" id="pickup-location" hidden>
                   <div class="gate-h">
-                    <h3>Pickup point</h3>
+                    <h3>Pickup gate</h3>
                     <span class="gs" id="gate-state">Not set</span>
                   </div>
                   <p class="gp">
-                    Pin the exact entrance where our vehicle stops.
+                    Pin the exact entrance our vehicle uses.
                   </p>
                   <div data-gate-methods>
+                    <div class="psr" id="place-search" data-place-search hidden>
+                      <p class="psr-l" id="place-search-label">Search your address or a nearby landmark</p>
+                      <div class="psr-kit" id="place-search-slot"></div>
+                      <div class="psr-place" id="place-card" hidden>
+                        <div class="psr-card" id="place-card-slot"></div>
+                        <button type="button" class="tl" id="place-again">Search again</button>
+                      </div>
+                      <p class="psr-h" id="place-hint">We open our map there, then you pin the exact vehicle entrance for pickup.</p>
+                    </div>
+                    <p class="psr-or" id="place-or" hidden>Or set it another way</p>
                     <div class="methods">
                       <button
                         type="button"
@@ -595,7 +605,7 @@
                       </button>
                     </div>
                     <div class="f linkrow" data-f="pickupLink">
-                      <label for="maps-link">Or paste a Google Maps pin</label>
+                      <label for="maps-link">Or paste a Google Maps link or coordinates</label>
                       <div class="lk">
                         <input
                           id="maps-link"
@@ -606,7 +616,7 @@
                           enterkeyhint="done"
                           autocomplete="off"
                           spellcheck="false"
-                          placeholder="Google Maps link, or latitude, longitude"
+                          placeholder="e.g. 33.70312, 73.05218"
                         /><a
                           class="gmaps"
                           id="open-google-maps"
@@ -643,31 +653,17 @@
                       </ol>
                     </details>
                   </div>
-                  <p class="gate-status" id="coordinate-status" role="status">
-                    No pickup gate selected
-                  </p>
+                  <p class="gate-status" id="coordinate-status" role="status"></p>
                   <div class="map-slot" id="map-slot"></div>
                   <div class="cand" id="gate-card" hidden>
                     <div class="mini" aria-hidden="true"><svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice"><rect width="132" height="100" fill="#E7ECEE"></rect><path d="M-10 62 L150 40" stroke="#fff" stroke-width="9"></path><path d="M40 -10 L58 110" stroke="#fff" stroke-width="6"></path><path d="M96 -10 L104 110" stroke="#fff" stroke-width="4"></path><rect x="64" y="58" width="26" height="22" rx="2" fill="#D9E0E3"></rect><rect x="12" y="16" width="22" height="18" rx="2" fill="#D9E0E3"></rect><rect x="66" y="8" width="24" height="24" rx="2" fill="#D5E5CF"></rect><g transform="translate(54 22)"><path d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z" fill="#120709"></path><circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle></g></svg></div>
                     <div class="gate-card-copy">
                     <p class="src" id="gate-source"></p>
                     <p class="co" id="gate-coordinates"></p>
-                    <div class="gate-review" id="gate-review" hidden>
-                      <p class="chk-t">
-                        Check that this pin sits on the entrance our vehicle can
-                        use. You can adjust it on the map.
-                      </p>
-                      <button
-                        class="vd gate-confirm"
-                        id="confirm-gate"
-                        type="button"
-                      >
-                        Confirm this vehicle gate
-                      </button>
-                    </div>
+                    <p class="chk-t gate-review" id="gate-review" hidden>Check that this pin sits on the entrance our vehicle can use.</p>
                     <p class="chk-t" data-confirmed-note hidden>Moving the pin means confirming it again.</p>
                     <div class="acts">
-                      <span class="okb" id="gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Pin confirmed</span
+                      <button class="vd gate-confirm" id="confirm-gate" type="button" hidden>Confirm this gate<svg class="chv" width="7" height="14" viewBox="0 0 7 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(0 1)"><path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path><path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path></g></svg></button><span class="okb" id="gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Gate confirmed</span
                       >
                       <a
                         class="tl"
@@ -694,20 +690,30 @@
                       aria-hidden="true"
                     ></span
                     ><span
-                      ><b>Drop off at the same point</b></span
+                      ><b>Drop off at the same gate</b></span
                     ></label
                   >
                 </div>
 
                 <div class="gate" id="dropoff-location" hidden>
                   <div class="gate-h">
-                    <h3>Drop-off point</h3>
+                    <h3>Drop-off gate</h3>
                     <span class="gs" id="dropoff-gate-state">Not set</span>
                   </div>
                   <p class="gp">
-                    Pin the exact entrance where our vehicle stops.
+                    Pin the exact entrance our vehicle uses.
                   </p>
                   <div data-gate-methods>
+                    <div class="psr" id="dropoff-place-search" data-place-search hidden>
+                      <p class="psr-l" id="dropoff-place-search-label">Search your address or a nearby landmark</p>
+                      <div class="psr-kit" id="dropoff-place-search-slot"></div>
+                      <div class="psr-place" id="dropoff-place-card" hidden>
+                        <div class="psr-card" id="dropoff-place-card-slot"></div>
+                        <button type="button" class="tl" id="dropoff-place-again">Search again</button>
+                      </div>
+                      <p class="psr-h" id="dropoff-place-hint">We open our map there, then you pin the exact vehicle entrance for drop-off.</p>
+                    </div>
+                    <p class="psr-or" id="dropoff-place-or" hidden>Or set it another way</p>
                     <div class="methods">
                       <button
                         type="button"
@@ -756,7 +762,7 @@
                     </div>
                     <div class="f linkrow" data-f="dropoffLink">
                       <label for="dropoff-maps-link"
-                        >Or paste a Google Maps pin</label
+                        >Or paste a Google Maps link or coordinates</label
                       >
                       <div class="lk">
                         <input
@@ -768,7 +774,7 @@
                           enterkeyhint="done"
                           autocomplete="off"
                           spellcheck="false"
-                          placeholder="Google Maps link, or latitude, longitude"
+                          placeholder="e.g. 33.70312, 73.05218"
                         /><a
                           class="gmaps"
                           id="dropoff-open-google-maps"
@@ -809,31 +815,17 @@
                     class="gate-status"
                     id="dropoff-coordinate-status"
                     role="status"
-                  >
-                    No drop-off gate selected
-                  </p>
+                  ></p>
                   <div class="map-slot" id="dropoff-map-slot"></div>
                   <div class="cand" id="dropoff-gate-card" hidden>
                     <div class="mini" aria-hidden="true"><svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice"><rect width="132" height="100" fill="#E7ECEE"></rect><path d="M-10 62 L150 40" stroke="#fff" stroke-width="9"></path><path d="M40 -10 L58 110" stroke="#fff" stroke-width="6"></path><path d="M96 -10 L104 110" stroke="#fff" stroke-width="4"></path><rect x="64" y="58" width="26" height="22" rx="2" fill="#D9E0E3"></rect><rect x="12" y="16" width="22" height="18" rx="2" fill="#D9E0E3"></rect><rect x="66" y="8" width="24" height="24" rx="2" fill="#D5E5CF"></rect><g transform="translate(54 22)"><path d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z" fill="#120709"></path><circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle></g></svg></div>
                     <div class="gate-card-copy">
                     <p class="src" id="dropoff-gate-source"></p>
                     <p class="co" id="dropoff-gate-coordinates"></p>
-                    <div class="gate-review" id="dropoff-gate-review" hidden>
-                      <p class="chk-t">
-                        Check that this pin sits on the entrance our vehicle can
-                        use. You can adjust it on the map.
-                      </p>
-                      <button
-                        class="vd gate-confirm"
-                        id="dropoff-confirm-gate"
-                        type="button"
-                      >
-                        Confirm this vehicle gate
-                      </button>
-                    </div>
+                    <p class="chk-t gate-review" id="dropoff-gate-review" hidden>Check that this pin sits on the entrance our vehicle can use.</p>
                     <p class="chk-t" data-confirmed-note hidden>Moving the pin means confirming it again.</p>
                     <div class="acts">
-                      <span class="okb" id="dropoff-gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Pin confirmed</span
+                      <button class="vd gate-confirm" id="dropoff-confirm-gate" type="button" hidden>Confirm this gate<svg class="chv" width="7" height="14" viewBox="0 0 7 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(0 1)"><path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path><path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path></g></svg></button><span class="okb" id="dropoff-gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Gate confirmed</span
                       >
                       <a
                         class="tl"
@@ -1239,7 +1231,7 @@
                   </div>
                   <div class="f" data-f="phone">
                     <label for="bk-phone"
-                      >Phone number<span class="req" aria-hidden="true"
+                      >WhatsApp number<span class="req" aria-hidden="true"
                         >*</span
                       ></label
                     ><input
@@ -1383,10 +1375,11 @@
                   </div>
                   <div class="f full" data-f="whatsappServiceOptIn">
                     <label class="chk">
-                      <input type="checkbox" name="whatsappServiceOptIn" />
+                      <input type="checkbox" name="whatsappServiceOptIn" required aria-describedby="whatsapp-agreement-scope" />
                       <span class="cb" aria-hidden="true"></span>
-                      <span>I agree to receive booking updates and my approved invoice from Apex Kennels on WhatsApp at the number provided. <span class="hint">(Optional)</span></span>
+                      <span>I agree to receive booking updates and my approved invoice from Apex Kennels on WhatsApp at this number.<span class="req" aria-hidden="true">*</span></span>
                     </label>
+                    <p class="hint agreement-scope" id="whatsapp-agreement-scope">Only updates about this booking and its approved invoice. Never marketing.</p>
                   </div>
                   <div class="full" id="turnstile" hidden></div>
                 </div>
@@ -1662,6 +1655,10 @@
                 <dt>Space</dt>
                 <dd data-d-r2>—</dd>
               </div>
+              <div data-d-roster-row hidden>
+                <dt>Dogs</dt>
+                <dd><ul class="receipt-dog-roster" data-d-roster></ul></dd>
+              </div>
               <div>
                 <dt>Transport</dt>
                 <dd data-d-r3>—</dd>
@@ -1865,10 +1862,10 @@
       </div>
       <div class="map-footer">
         <p id="map-status" class="location-status" role="status">
-          Move the map to your vehicle gate.
+          Move the map or tap your gate, then confirm.
         </p>
         <button id="map-confirm" class="vd map-confirm" type="button" disabled>
-          Confirm this vehicle gate</button
+          Confirm this gate</button
         ><button id="map-fallback" type="button" class="map-fallback">
           Use a Google Maps link or GPS instead
         </button>

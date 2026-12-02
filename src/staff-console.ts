@@ -129,7 +129,10 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,3.6cqw,52px);font-weight:900;line-he
   .filters{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .filter{min-height:44px;padding-inline:10px}
   .week{padding:12px 10px}.week .legend{display:none}
-  .day{text-align:center;padding:2px 4px 4px}.day-heading{flex-direction:column;align-items:center;font-size:11.5px}.day-heading b{font-size:19px}
+  .day{text-align:center;padding:2px 4px 4px}.day-heading{flex-direction:column;align-items:center;font-size:11.5px}
+  .day-heading b{font-size:19px;line-height:30px}
+  .day.today .day-heading{font-weight:800}
+  .day.today .day-heading b{display:inline-grid;place-items:center;min-width:28px;height:30px;padding:0 4px;border-radius:9px;background:#120709;color:#fff}
   .rail{margin:10px -4px 0}.marks{justify-content:center}.mark{max-width:7px}
   .day-copy,.van span{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .van{justify-content:center;min-height:30px;padding-top:6px}

@@ -8,7 +8,17 @@ if(page.status!==200)throw new Error('Booking preview unavailable');
 const html=await page.text();
 for(const marker of ['id="maps-link"','id="locate"','id="same-dropoff"','id="transport-none"','id="gate-picker"','id="choose-map"','id="map-confirm"'])
   if(!html.includes(marker))throw new Error('Missing gate-picker control: '+marker);
-if(html.includes('id="place-search"')||html.includes('id="dropoff-place-search"'))throw new Error('Retired autocomplete returned');
+// The new kit can ship inert containers while its independent gate stays closed.
+const configResponse=await request('/api/book/config');
+if(configResponse.status!==200)throw new Error('Booking config unavailable');
+if(Object.hasOwn(await configResponse.json(),'places'))throw new Error('Places search is enabled during the closed-state check');
+const policy=page.headers.get('content-security-policy')??'';
+if(!policy||/script-src[^;]*(?:googleapis\.com|'unsafe-eval')/i.test(policy))
+  throw new Error('Closed booking preview permits Google Maps scripts');
+for(const id of ['place-search','dropoff-place-search']){
+  const tag=html.match(new RegExp('<[^>]*\\bid="'+id+'"[^>]*>','i'))?.[0];
+  if(tag&&!/\bhidden(?:[\s=>])/i.test(tag))throw new Error('Places search container starts visible: '+id);
+}
 const app=await request('/book/app.js');
 if(app.status!==200)throw new Error('Gate-picker script unavailable');
 const js=await app.text();
@@ -39,4 +49,4 @@ for(const [origin,link,status,code] of [
 }
 const retired=await request('/api/book/search',{method:'POST',headers:{'Content-Type':'application/json',Origin:base.origin},body:'{"query":"synthetic-retired-check"}'});
 if(retired.status!==404)throw new Error('Retired customer search is still available');
-console.log('PASS gate-picker controls/script, exact pin, ambiguous/outside/cross-origin rejection and retired search; no provider calls or writes');
+console.log('PASS gate-picker controls/script, closed Places and CSP, exact pin, ambiguous/outside/cross-origin rejection and retired search; no provider calls or writes');

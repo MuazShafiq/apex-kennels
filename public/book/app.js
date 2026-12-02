@@ -18,12 +18,24 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
   const dropoffPanel=document.getElementById('dropoff-location');
   const SERVICE_BOUNDS=[[72.81,33.43],[73.30,33.84]];
+  // Transport words and states follow the canonical design board (2 Dec 2026):
+  // one status line per gate with a tone (guidance, busy, err; found and ok are announced only).
   const locationErrors={
-    OUT_OF_SERVICE_AREA:'Pickup and drop-off are available only in Islamabad and Rawalpindi.',
-    NOT_EXACT_PIN:'This link has no exact gate pin. In Google Maps, zoom in and touch and hold the vehicle entrance away from any place label. Share that pin, or paste its latitude, longitude.',
-    LINK_UNAVAILABLE:'Google Maps could not open this share link. Open it in Maps and copy the pin’s latitude, longitude, or choose your gate on the map.',
-    UNSUPPORTED_LINK:'Paste a Google Maps pin link or its latitude, longitude, or choose your gate on the map.'
+    OUT_OF_SERVICE_AREA:'This point is outside Islamabad and Rawalpindi, so we can’t offer transport there.',
+    NOT_EXACT_PIN:'This link doesn’t have an exact gate pin. In Google Maps, touch and hold your gate until a red pin drops and share it, or paste its latitude, longitude.',
+    LINK_UNAVAILABLE:'Google Maps couldn’t open that link. Choose your gate on the map, or paste the pin’s latitude, longitude.',
+    UNSUPPORTED_LINK:'Paste a Google Maps pin link or the pin’s latitude, longitude, or choose your gate on the map.'
   };
+  const gateMessages={
+    network:'We couldn’t check that link. Check your connection, or paste the pin’s latitude, longitude.',
+    gpsDenied:'Location access is off. Choose on the map, or paste your gate’s pin instead.',
+    gpsNone:'We couldn’t find your location. Choose on the map, or paste your gate’s pin instead.',
+    typing:'Enter the pin’s latitude, longitude, or press Done to check a link.',
+    moved:'Map moved. Confirm the gate again.',
+    place:'Place found. Choose the exact gate on the map.',
+    mapDown:'The map didn’t load. Paste your gate’s pin, or use your current location.'
+  };
+  const sourceLabels={'Map pin':'Placed on our map','Google Maps pin':'From your Google Maps link','Exact pin':'From your coordinates','Current location':'From your current location'};
   let requestId=crypto.randomUUID();
   const traitNames=['friendly','fears','climber','foodSensitivities','barksExcessively','allergies','biteHistory','medicalConditions'];
   let challenge=null,turnstileId=null,sending=false;
@@ -51,6 +63,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   // Exact candidates and confirmed gates are separate. No source can confirm itself.
   function locationControl(prefix){
     const name=prefix?'drop-off':'pickup';
+    const title=prefix?'Drop-off':'Pickup';
     const input=document.getElementById(prefix+'maps-link');
     const google=document.getElementById(prefix+'google-gate');
     const status=document.getElementById(prefix+'coordinate-status');
@@ -70,6 +83,13 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const chooseLabel=primaryLabel.textContent;
     const confirmedNote=card.querySelector('[data-confirmed-note]');
     let point=null,candidate=null,mapStart=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
+    function setStatus(text,tone,fromLink){
+      if(status.textContent!==text)status.textContent=text;
+      if(text&&tone)status.dataset.tone=tone;else delete status.dataset.tone;
+      if(tone==='err'&&fromLink)input.setAttribute('aria-invalid','true');
+      else if(!input.closest('.bad'))input.removeAttribute('aria-invalid');
+    }
+    function setReview(visible){review.hidden=!visible;confirm.hidden=!visible;}
     function renderCandidate(){
       card.hidden=!candidate;
       confirmed.hidden=!point;
@@ -86,45 +106,45 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       methods.hidden=!!point;
       card.classList.toggle('ok',!!point);
       state.classList.toggle('ok',!!point);
-      state.textContent=point?'Confirmed':candidate?'Check your pin':'Not set';
+      state.textContent=point?'Confirmed':candidate?'Check and confirm':'Not set';
+      state.classList.toggle('warn',!point&&!!candidate);
       updateSummary();
     }
-    function clear(text){
-      point=null;candidate=null;mapStart=null;review.hidden=true;link.hidden=true;link.removeAttribute('href');
-      const guidance=text||'No '+name+' gate selected';
-      if(status.textContent!==guidance)status.textContent=guidance;
+    function clear(text,tone,fromLink){
+      point=null;candidate=null;mapStart=null;setReview(false);link.hidden=true;link.removeAttribute('href');
+      setStatus(text||'',tone,fromLink);
       renderCandidate();
     }
     function setCandidate(latitude,longitude,source){
       if(!inServiceArea(latitude,longitude)){
-        clear('Pickup and drop-off are available only in Islamabad and Rawalpindi.');return false;
+        clear(locationErrors.OUT_OF_SERVICE_AREA,'err',source==='Exact pin'||source==='Google Maps pin');return false;
       }
       point=null;mapStart=null;
       candidate={latitude:Math.round(latitude*1e7)/1e7,longitude:Math.round(longitude*1e7)/1e7};
       fallbackCandidate=source!=='Map pin';
-      review.hidden=!fallbackCandidate;
-      const guidance=(source||'Pin')+' selected. Check the vehicle entrance and confirm this gate.';
-      if(status.textContent!==guidance)status.textContent=guidance;
+      setReview(fallbackCandidate);
+      setStatus(title+' pin found. Check it, then confirm this gate.','found');
       link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(candidate.latitude+','+candidate.longitude);
       link.hidden=false;
       coordinates.textContent=candidate.latitude.toFixed(5)+', '+candidate.longitude.toFixed(5);
-      sourceText.textContent=source||'Selected pin';
+      sourceText.textContent=sourceLabels[source]||source||'Selected pin';
       renderCandidate();
       return true;
     }
     function confirmCandidate(){
       if(!candidate)return;
-      point={...candidate};review.hidden=true;
-      status.textContent=name==='pickup'?'Pickup vehicle gate confirmed.':'Drop-off vehicle gate confirmed.';
+      point={...candidate};setReview(false);
+      setStatus(title+' gate confirmed.','ok');
       renderCandidate();
     }
     const control={
       name,choose,slot:document.getElementById(prefix+'map-slot'),
       point:()=>point,candidate:()=>candidate,mapStart:()=>mapStart,setCandidate,confirm:confirmCandidate,
       canReviewInline:()=>!!candidate&&!point&&fallbackCandidate,
-      showFallbackReview:visible=>{review.hidden=!visible||!candidate||!!point||!fallbackCandidate;},
+      showFallbackReview:visible=>{setReview(visible&&!!candidate&&!point&&fallbackCandidate);},
+      mapUnavailable:()=>{if(!candidate&&!point)setStatus(gateMessages.mapDown,'err');},
       openGoogle:()=>{google.open=true;input.focus();},
-      invalidate:()=>{input.value='';clear('Map moved. Confirm the vehicle gate again.');},
+      invalidate:()=>{input.value='';clear(gateMessages.moved);},
       focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
       cancelPending:()=>{version++;},
       reset:()=>{version++;uncommitted=false;input.value='';clear();}
@@ -141,15 +161,15 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         const data=await response.json();if(requestVersion!==version)return;
         if(!response.ok){
           const code=data?.code;
-          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK);return;
+          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK,'err',true);return;
         }
         if(data.mapStart){
-          clear('Place found. Choose the exact vehicle entrance on the map.');
+          clear(gateMessages.place);
           mapStart=data.mapStart;
           gateMap.open(control,intent);
         }else setCandidate(data.latitude,data.longitude,'Google Maps pin');
       }catch{
-        if(requestVersion===version)clear('Could not read that link. Check your connection or paste the exact latitude, longitude.');
+        if(requestVersion===version)clear(gateMessages.network,'err',true);
       }
     }
     function readInput(){
@@ -157,7 +177,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       uncommitted=false;
       const requestVersion=++version,value=input.value.trim();
       const intent=gateMap.userIntent();
-      clear(value?'Reading gate pin…':undefined);
+      clear(value?'Checking your link…':undefined,value?'busy':undefined);
       if(value)void resolve(value,requestVersion,intent);
     }
     input.addEventListener('paste',()=>{
@@ -178,7 +198,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         setCandidate(pair.latitude,pair.longitude,'Exact pin');return;
       }
       if(pasted){readInput();return;}
-      clear(value?'Enter latitude, longitude. For a typed link, press Done or leave this field to check it.':undefined);
+      clear(value?gateMessages.typing:undefined);
     });
     input.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.isComposing)return;
@@ -188,12 +208,12 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     input.addEventListener('change',readInput);
     locate.addEventListener('click',()=>{
       version++;uncommitted=false;gateMap.closeFor(control);input.value='';
-      if(!navigator.geolocation){clear('Device location is unavailable. Choose on the map or paste a Google Maps gate link.');return;}
-      const requestVersion=version;gateMap.userIntent();clear('Finding your location…');
+      if(!navigator.geolocation){clear(gateMessages.gpsNone,'err');return;}
+      const requestVersion=version;gateMap.userIntent();clear('Finding your location…','busy');
       navigator.geolocation.getCurrentPosition(result=>{
         if(requestVersion===version)setCandidate(result.coords.latitude,result.coords.longitude,'Current location');
-      },()=>{
-        if(requestVersion===version)clear('Location permission was not granted or your location is unavailable. Choose on the map or paste a Google Maps gate link.');
+      },error=>{
+        if(requestVersion===version)clear(error?.code===1?gateMessages.gpsDenied:gateMessages.gpsNone,'err');
       },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
     });
     return control;
@@ -233,13 +253,13 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       loading.textContent=failed||contextLost?'Map unavailable':'Loading map…';
       fallback.textContent=inline?'Review this pin without the map':'Use a Google Maps link or GPS instead';
       if(failed||contextLost){
-        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the vehicle gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
+        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
         return;
       }
       if(ready&&active?.mapStart()){
-        status.textContent='This map is near the shared place. Move the map or tap the exact vehicle entrance.';return;
+        status.textContent='This map is near the shared place. Move the map or tap the exact gate.';return;
       }
-      status.textContent=!ready?'Loading the map. Link, coordinate and GPS selection also work without it.':!closeEnough?'Zoom in to the vehicle entrance, then place the pin at your gate.':active?.candidate()?'Check the pin is at the vehicle entrance, then confirm.':'Move the map or tap your vehicle gate, then confirm.';
+      status.textContent=!ready?'Loading the map. Link, coordinates and GPS also work without it.':!closeEnough?'Zoom in to the entrance, then place the pin on your gate.':active?.candidate()?'Check the pin is on your gate, then confirm.':'Move the map or tap your gate, then confirm.';
     }
     function fail(){
       clearTimeout(loadTimer);
@@ -334,7 +354,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     fallback.addEventListener('click',()=>{
       const control=active;
+      const down=failed||contextLost;
       close(false);
+      if(down)control?.mapUnavailable();
       if(control?.canReviewInline())control.focus();else control?.openGoogle();
     });
     panel.addEventListener('cancel',event=>{event.preventDefault();close();});
@@ -477,16 +499,16 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const needsTransport=choice!=='none';
     if(!needsTransport&&!noTransport.checked){
       pickupRequested.focus();
-      throw new Error('Select pickup, drop-off, or no transport needed.');
+      throw new Error('Choose pickup, drop-off, both, or no transport.');
     }
     const primary=choice==='dropoff'?dropoff:pickup;
     if(needsTransport&&!primary.point()){
       primary.focus();
-      throw new Error('Select the '+(choice==='dropoff'?'drop-off':'pickup')+' vehicle gate and confirm it.');
+      throw new Error('Set and confirm the '+(choice==='dropoff'?'drop-off':'pickup')+' gate.');
     }
     if(choice==='both'&&!sameDropoff.checked&&!dropoff.point()){
       dropoff.focus();
-      throw new Error('Select the separate drop-off vehicle gate and confirm it.');
+      throw new Error('Set and confirm the drop-off gate.');
     }
     const details={
       ownerAddress:field(data,'ownerAddress'),
@@ -585,9 +607,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   function transportLabel(){
     const choice=transportChoice();
     if(choice==='none')return noTransport.checked?'None':'';
-    const gate=control=>control.point()?'gate confirmed':'gate not set';
+    const gate=control=>control.point()?'gate confirmed':control.candidate()?'gate to confirm':'gate not set';
     if(choice==='both'){
-      return sameDropoff.checked?'Pickup and drop-off · '+gate(pickup)
+      return sameDropoff.checked?'Pickup and drop-off, same gate · '+gate(pickup)
         :'Pickup · '+gate(pickup)+', drop-off · '+gate(dropoff);
     }
     return choice==='pickup'?'Pickup · '+gate(pickup):'Drop-off · '+gate(dropoff);

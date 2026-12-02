@@ -547,7 +547,7 @@ try{
   assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),false);
   await fallback.page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}}));
   await fallback.page.locator('#locate').click();
-  assert.match(await fallback.page.locator('#coordinate-status').innerText(),/permission was not granted/i);
+  assert.match(await fallback.page.locator('#coordinate-status').innerText(),/location access is off/i);
   await pastePin(pinField,'33.7, 73.08');
   assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),true,'Paste uses the same immediate inline review as typing');
   assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false);

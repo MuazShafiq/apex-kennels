@@ -999,21 +999,60 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 6px 16px;
+  align-items: center;
+  gap: 8px 16px;
 }
 .bk .gate-h h3 {
   font-size: 18px;
   font-weight: 850;
   letter-spacing: -0.02em;
 }
+/* Transport state chip: Not set, Check and confirm, Confirmed (canonical design, 2 Dec 2026) */
 .bk .gate-h .gs {
-  font-size: 13px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(18, 7, 9, 0.16);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.bk .gate-h .gs::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.bk .gate-h .gs.warn {
+  background: #fff3f2;
+  box-shadow: inset 0 0 0 1px rgba(158, 18, 43, 0.26);
   color: var(--coralD);
 }
+.bk .gate-h .gs.warn::before {
+  background: currentColor;
+  box-shadow: none;
+}
 .bk .gate-h .gs.ok {
-  color: #1e6b3a;
+  background: #e2f2e7;
+  box-shadow: inset 0 0 0 1px rgba(29, 107, 59, 0.28);
+  color: #1d6b3b;
+}
+.bk .gate-h .gs.ok::before {
+  width: 5px;
+  height: 9px;
+  margin: 0 1px 2px;
+  border-radius: 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  box-shadow: none;
 }
 .bk .gate p.gp {
   margin-top: 4px;
@@ -2453,20 +2492,78 @@ body {
 .bk .closed-msg {
   margin-bottom: 0;
 }
+/* One status line per gate. Found and confirmed are announced only: the card and chip show them. */
 .bk .gate-status {
-  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 14px;
   font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
-.bk .gate-review {
-  margin-top: 8px;
+.bk .gate-status:empty {
+  display: none;
 }
-.bk .gate-review .gate-confirm {
-  margin-top: 12px;
-  height: auto;
-  min-height: 46px;
-  padding: 10px 16px;
+.bk .gate-status[data-tone="busy"]::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(18, 7, 9, 0.15);
+  border-top-color: var(--raven);
+  animation: gate-spin 0.8s linear infinite;
+}
+.bk .gate-status[data-tone="err"] {
+  color: var(--err);
+}
+.bk .gate-status[data-tone="err"]::before {
+  content: "!";
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1.5px;
+  border-radius: 50%;
+  background: var(--err);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+.bk .gate-status[data-tone="found"],
+.bk .gate-status[data-tone="ok"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes gate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk .gate-status[data-tone="busy"]::before {
+    animation-duration: 2.4s;
+  }
+}
+.bk .linkrow .in[aria-invalid="true"] {
+  border-color: var(--err);
+}
+.bk .cand .acts .gate-confirm {
+  height: 46px;
+  padding: 0 44px 0 20px;
+  font-size: 15px;
 }
 .bk .gate .tl,
 .bk details.how summary {

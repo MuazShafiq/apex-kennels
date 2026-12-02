@@ -111,7 +111,7 @@ test('customer-facing booking retains service details, exact six terms and no re
     assert.match(html,new RegExp('id="'+id+'"'));
   }
   assert.match(html,/Which trips do you need\?/);
-  assert.match(html,/Drop off at the same point/);
+  assert.match(html,/Drop off at the same gate/);
   assert.doesNotMatch(html,/name="transportChoice" value="both"/);
   assert.match(js,/noTransport\.checked/);
   assert.doesNotMatch(html,/Camera cage requested\?|id="map"/);

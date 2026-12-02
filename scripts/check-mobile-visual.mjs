@@ -352,11 +352,14 @@ try{
   await page.locator('#map-confirm').press('Enter');
   await page.locator('#gate-picker').waitFor({state:'hidden'});
   await page.locator('#selected-location-link').waitFor({state:'visible'});
-  assert(await page.locator('#choose-map').evaluate(el=>el===document.activeElement),name+' map confirmation does not restore launcher focus');
+  const changeGate=page.locator('#change-gate');
+  assert(await changeGate.evaluate(el=>el===document.activeElement),name+' confirmation does not focus the available Change action');
+  assert(await page.locator('#choose-map').isHidden(),name+' confirmed gate still shows the map adjustment control');
+  await changeGate.click();
+  assert(await page.locator('#google-gate li:visible').count()===4,name+' Google Maps instructions missing');
   await page.locator('#choose-map').click();
   await page.locator('#map-close').click();
-  await page.locator('#change-gate').click();
-  assert(await page.locator('#google-gate li:visible').count()===4,name+' Google Maps instructions missing');
+  assert(await page.locator('#choose-map').evaluate(el=>el===document.activeElement),name+' cancelled map does not restore launcher focus');
   const openMaps=page.locator('#open-google-maps');
   assert((await openMaps.boundingBox()).height>=44,name+' Google Maps link has an undersized touch target');
   assert(await page.locator('#maps-link').evaluate(input=>getComputedStyle(input).fontSize)==='16px',

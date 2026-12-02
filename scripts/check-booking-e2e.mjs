@@ -855,6 +855,8 @@ try{
   assert.equal(recoveredTiles,0,'Confirmation must work while all tile responses are pending');
   await outagePage.locator('#map-confirm').click();
   assert.match(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);
+  await outagePage.locator('#dropoff-change-gate').click();
+  await outagePage.locator('#dropoff-maps-link').fill('33.7, 73.08');
   await outagePage.locator('#dropoff-choose-map').click();
   assert.equal(await outagePage.locator('#map-loading').isVisible(),false);
   await outagePage.evaluate(()=>{

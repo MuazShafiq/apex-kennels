@@ -33,7 +33,12 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     typing:'Enter the pin’s latitude, longitude, or press Done to check a link.',
     moved:'Map moved. Confirm the gate again.',
     place:'Place found. Choose the exact gate on the map.',
-    mapDown:'The map didn’t load. Paste your gate’s pin, or use your current location.'
+    mapDown:'The map didn’t load. Paste your gate’s pin, or use your current location.',
+    searching:'Finding that place…',
+    searchNear:'Map opened near the place you chose. Pin the exact vehicle entrance, then confirm.',
+    searchOut:'That place is outside Islamabad and Rawalpindi, so we can’t offer transport there. Search again or choose on the map.',
+    searchFail:'We couldn’t open that place. Search again, or choose your gate on the map.',
+    searchDown:'Address search isn’t available right now. Choose on the map, use your current location, or paste a link.'
   };
   const sourceLabels={'Map pin':'Placed on our map','Google Maps pin':'From your Google Maps link','Exact pin':'From your coordinates','Current location':'From your current location'};
   let requestId=crypto.randomUUID();
@@ -147,7 +152,14 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       invalidate:()=>{input.value='';clear(gateMessages.moved);},
       focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
       cancelPending:()=>{version++;},
-      reset:()=>{version++;uncommitted=false;input.value='';clear();}
+      // A searched place only positions the map; the customer still pins and confirms the gate.
+      openNear:(latitude,longitude)=>{
+        version++;uncommitted=false;input.value='';clear(gateMessages.searchNear);
+        mapStart={latitude,longitude,search:true};gateMap.open(control);
+      },
+      say:(text,tone)=>{version++;uncommitted=false;clear(text,tone);},
+      onReset:null,
+      reset:()=>{version++;uncommitted=false;input.value='';clear();control.onReset?.();}
     };
     confirm.addEventListener('click',confirmCandidate);
     const openMap=()=>{version++;gateMap.open(control);};
@@ -257,7 +269,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
         return;
       }
       if(ready&&active?.mapStart()){
-        status.textContent='This map is near the shared place. Move the map or tap the exact gate.';return;
+        status.textContent=active.mapStart().search?'This map is near the place you chose. Move the map or tap the exact gate.':'This map is near the shared place. Move the map or tap the exact gate.';return;
       }
       status.textContent=!ready?'Loading the map. Link, coordinates and GPS also work without it.':!closeEnough?'Zoom in to the entrance, then place the pin on your gate.':active?.candidate()?'Check the pin is on your gate, then confirm.':'Move the map or tap your gate, then confirm.';
     }
@@ -1035,6 +1047,94 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     retrySecurity.disabled=false;
   }
 
+  // Address and landmark search (Google Places UI Kit). Off unless the config
+  // carries a browser key. Google renders the field, suggestions and the place
+  // card with their attribution; a chosen place only opens our map near it.
+  // Nothing from Google is stored or sent with the booking.
+  const placeSearch=(function(){
+    const RESTRICT={north:SERVICE_BOUNDS[1][1],south:SERVICE_BOUNDS[0][1],east:SERVICE_BOUNDS[1][0],west:SERVICE_BOUNDS[0][0]};
+    let started=false,failed=false;
+    const gates=[[pickup,''],[dropoff,'dropoff-']].map(([control,pre])=>{
+      const box=document.getElementById(pre+'place-search');
+      return {control,pre,box,or:document.getElementById(pre+'place-or'),methods:box.parentNode.querySelector('.methods'),
+        slot:document.getElementById(pre+'place-search-slot'),card:document.getElementById(pre+'place-card'),
+        cardSlot:document.getElementById(pre+'place-card-slot'),hint:document.getElementById(pre+'place-hint'),
+        again:document.getElementById(pre+'place-again'),seq:0,lib:null};
+    });
+    function fallback(say){
+      if(failed)return;failed=true;
+      for(const g of gates){
+        g.box.hidden=true;g.or.hidden=true;g.methods.classList.remove('alt');
+        if(say&&!g.control.candidate()&&!g.control.point())g.control.say(gateMessages.searchDown);
+      }
+    }
+    function loadMaps(key){
+      if(window.google?.maps?.importLibrary)return Promise.resolve();
+      return new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(new Error('places timeout')),10000);
+        window.__apexPlacesReady=()=>{clearTimeout(timer);resolve();};
+        window.gm_authFailure=()=>{clearTimeout(timer);fallback(true);reject(new Error('places auth'));};
+        const script=document.createElement('script');
+        script.async=true;
+        script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&libraries=places&region=PK&callback=__apexPlacesReady';
+        script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('places unavailable'));};
+        document.head.append(script);
+      });
+    }
+    function resetCard(g){
+      g.seq++;g.card.hidden=true;g.card.classList.remove('bad');g.cardSlot.replaceChildren();g.hint.hidden=false;
+    }
+    function mount(g){
+      const field=new g.lib.BasicPlaceAutocompleteElement({includedRegionCodes:['pk'],locationRestriction:RESTRICT});
+      field.setAttribute('aria-labelledby',g.pre+'place-search-label');
+      field.addEventListener('gmp-select',event=>select(g,event));
+      g.slot.replaceChildren(field);
+      return field;
+    }
+    function select(g,event){
+      const id=event?.place?.id||event?.placePrediction?.toPlace?.()?.id;
+      if(!id)return;
+      resetCard(g);const seq=g.seq;
+      g.control.say(gateMessages.searching,'busy');
+      const details=document.createElement('gmp-place-details-compact');
+      details.setAttribute('orientation','horizontal');
+      details.setAttribute('truncation-preferred','');
+      const request=document.createElement('gmp-place-details-place-request');
+      request.setAttribute('place',id);
+      details.append(request,document.createElement('gmp-place-standard-content'));
+      const fail=()=>{if(seq===g.seq)g.control.say(gateMessages.searchFail,'err');};
+      const timer=setTimeout(fail,10000);
+      details.addEventListener('gmp-error',()=>{clearTimeout(timer);fail();},{once:true});
+      details.addEventListener('gmp-load',()=>{
+        clearTimeout(timer);if(seq!==g.seq)return;
+        const location=details.place?.location;
+        const latitude=typeof location?.lat==='function'?location.lat():location?.lat;
+        const longitude=typeof location?.lng==='function'?location.lng():location?.lng;
+        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){fail();return;}
+        if(!inServiceArea(latitude,longitude)){g.card.classList.add('bad');g.control.say(gateMessages.searchOut,'err');return;}
+        g.control.openNear(latitude,longitude);
+      },{once:true});
+      g.cardSlot.append(details);g.card.hidden=false;g.hint.hidden=true;
+    }
+    async function start(key){
+      if(started||typeof key!=='string'||!key.trim())return;
+      started=true;
+      try{
+        await loadMaps(key.trim());
+        const lib=await window.google.maps.importLibrary('places');
+        if(!lib?.BasicPlaceAutocompleteElement)throw new Error('places unavailable');
+        if(failed)return;
+        for(const g of gates){
+          g.lib=lib;mount(g);
+          g.again.addEventListener('click',()=>{resetCard(g);g.control.say('');mount(g).focus?.();});
+          g.control.onReset=()=>{resetCard(g);mount(g);};
+          g.box.hidden=false;g.or.hidden=false;g.methods.classList.add('alt');
+        }
+      }catch{fallback(true);}
+    }
+    return {start};
+  })();
+
   async function checkBookingAvailability(){
     retrySecurity.disabled=true;
     availability.textContent='Checking online booking availability…';
@@ -1047,6 +1147,7 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       bookingCheckFailed('Could not check booking availability. Try again.');
       return;
     }
+    if(config?.places?.key)void placeSearch.start(config.places.key);
     if(config?.enabled===false){
       challenge=null;
       submit.disabled=true;

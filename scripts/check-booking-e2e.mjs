@@ -574,6 +574,71 @@ try{
   assert.deepEqual(named.errors,[]);
   await named.page.close();
 
+  // Address search (Places UI Kit) behind its own switch. Google is stubbed:
+  // no key, request or Google data leaves CI. A chosen place only opens our
+  // map near it; the customer must still tap and confirm the exact gate.
+  env.APEX_PLACES_SEARCH_ENABLED='true';env.GOOGLE_MAPS_BROWSER_KEY='AIzaSyntheticBrowserKeyForCiOnly0000';
+  const placesStub=`
+    const PLACES={'synthetic-f7':[33.7206,73.056],'synthetic-murree':[33.907,73.3943]};
+    window.__placesStubOptions=[];
+    class Field extends HTMLElement{constructor(o){super();window.__placesStubOptions.push(o||{});}connectedCallback(){if(!this.firstChild){const i=document.createElement('input');i.setAttribute('aria-label','Search');this.append(i);}}focus(){this.querySelector('input')?.focus();}}
+    class Compact extends HTMLElement{connectedCallback(){const id=this.querySelector('gmp-place-details-place-request')?.getAttribute('place');
+      setTimeout(()=>{const p=PLACES[id];if(!p){this.dispatchEvent(new Event('gmp-error'));return;}
+        this.place={location:{lat:()=>p[0],lng:()=>p[1]}};this.textContent='Synthetic place · Google Maps';this.dispatchEvent(new Event('gmp-load'));},20);}}
+    customElements.define('gmp-basic-place-autocomplete',Field);customElements.define('gmp-place-details-compact',Compact);
+    customElements.define('gmp-place-details-place-request',class extends HTMLElement{});customElements.define('gmp-place-standard-content',class extends HTMLElement{});
+    window.google={maps:{importLibrary:async name=>{if(name!=='places')throw Error('wrong library');return {BasicPlaceAutocompleteElement:Field};}}};
+    setTimeout(()=>window.__apexPlacesReady(),0);`;
+  const searched=await newPage({atTransport:false});
+  const scriptUrls=[];
+  searched.page.on('request',r=>{if(r.url().startsWith('https://maps.googleapis.com/'))scriptUrls.push(r.url());});
+  await searched.page.route('https://maps.googleapis.com/**',route=>route.fulfill({contentType:'application/javascript',body:placesStub}));
+  await searched.page.reload({waitUntil:'domcontentloaded'});
+  await waitForBrowser(searched.page,()=>document.querySelector('#submit')?.disabled===false);
+  await fillBookingThroughDog(searched.page);
+  await searched.page.locator('#transport-pickup').check();
+  await searched.page.locator('#place-search').waitFor({state:'visible'});
+  assert.equal(await searched.page.locator('#place-or').isVisible(),true);
+  assert.equal(await searched.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),true);
+  assert.equal(scriptUrls.length,1);
+  assert.match(scriptUrls[0],/libraries=places/);
+  const options=await searched.page.evaluate(()=>window.__placesStubOptions[0]);
+  assert.deepEqual(options.includedRegionCodes,['pk']);
+  assert.deepEqual(options.locationRestriction,{north:33.84,south:33.43,east:73.3,west:72.81});
+  const pick=id=>searched.page.evaluate(id=>{const f=document.querySelector('#place-search-slot gmp-basic-place-autocomplete');
+    const e=new Event('gmp-select');e.place={id};f.dispatchEvent(e);},id);
+  await pick('synthetic-murree');
+  await searched.page.locator('#coordinate-status').filter({hasText:'outside Islamabad and Rawalpindi'}).waitFor();
+  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
+  assert.equal(await searched.page.locator('#place-card').evaluate(el=>el.classList.contains('bad')),true);
+  await searched.page.locator('#place-again').click();
+  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
+  await pick('synthetic-f7');
+  await searched.page.locator('#map-status').filter({hasText:'near the place you chose'}).waitFor();
+  assert.deepEqual(await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.7206,lng:73.056});
+  assert.equal(await searched.page.locator('#map-confirm').isDisabled(),true,'A searched place must never confirm itself');
+  await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).emit('click',{lngLat:{lng:73.0567,lat:33.7211}}));
+  await searched.page.locator('#map-confirm').click();
+  assert.equal(await searched.page.locator('#gate-confirmed').isVisible(),true);
+  assert.match(await searched.page.locator('#gate-coordinates').innerText(),/33\.72110, 73\.05670/);
+  await searched.page.locator('#change-gate').click();
+  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
+  assert.deepEqual(searched.errors,[]);
+  await searched.page.close();
+  // Google failing to load restores the existing methods with one line of guidance.
+  const noGoogle=await newPage({atTransport:false});
+  await noGoogle.page.route('https://maps.googleapis.com/**',route=>route.abort());
+  await noGoogle.page.reload({waitUntil:'domcontentloaded'});
+  await waitForBrowser(noGoogle.page,()=>document.querySelector('#submit')?.disabled===false);
+  await fillBookingThroughDog(noGoogle.page);
+  await noGoogle.page.locator('#transport-pickup').check();
+  await noGoogle.page.locator('#coordinate-status').filter({hasText:'Address search isn’t available'}).waitFor();
+  assert.equal(await noGoogle.page.locator('#place-search').isVisible(),false);
+  assert.equal(await noGoogle.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),false);
+  await noGoogle.page.close();
+  delete env.APEX_PLACES_SEARCH_ENABLED;delete env.GOOGLE_MAPS_BROWSER_KEY;
+  console.log('Places search (stubbed Google): primary search, PK and service-area restriction, out-of-area guard, map opens near the place, gate still pinned and confirmed by the customer, fallback when Google fails.');
+
   // Delayed device/provider results cannot reopen a hidden service's map or
   // restore its gate after the customer changes the transport choice.
   const delayed=await newPage();

@@ -1136,6 +1136,122 @@ body {
 .bk .m-gps:focus-visible {
   border-radius: 14px;
 }
+/* Address and landmark search (Places UI Kit). Google renders the field, the
+   suggestion list and the place card with their Google Maps attribution; we set
+   only size, position and the light colour scheme. A chosen place opens our map
+   near it and never becomes the gate. */
+.bk .psr {
+  margin-top: 16px;
+}
+.bk .psr[hidden],
+.bk .psr-or[hidden],
+.bk .psr-place[hidden],
+.bk .psr-h[hidden] {
+  display: none;
+}
+.bk .psr-l {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--raven);
+}
+.bk .psr-kit {
+  color-scheme: light;
+}
+.bk .psr-kit gmp-basic-place-autocomplete {
+  display: block;
+  width: 100%;
+  color-scheme: light;
+}
+.bk .psr-place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+.bk .psr-place.bad {
+  box-shadow: 0 0 0 1.5px var(--err);
+}
+.bk .psr-card {
+  min-width: 0;
+}
+.bk .psr-card gmp-place-details-compact {
+  width: 100%;
+  color-scheme: light;
+  background-color: transparent;
+}
+.bk .psr-h {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.bk .psr-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.bk .psr-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.bk .methods.alt {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+.bk .methods.alt .m-map,
+.bk .methods.alt .m-gps {
+  min-height: 54px;
+  padding: 10px 14px;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--raven);
+  box-shadow: inset 0 0 0 1.5px rgba(18, 7, 9, 0.16);
+  font-size: 15px;
+  font-weight: 700;
+  transform: none;
+}
+.bk .methods.alt .m-map:hover,
+.bk .methods.alt .m-gps:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(18, 7, 9, 0.36);
+}
+.bk .methods.alt .m-map .ico {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+.bk .methods.alt .m-map .ico svg {
+  width: 18px;
+  height: 18px;
+}
+.bk .methods.alt .m-map b {
+  font-size: 15px;
+  font-weight: 700;
+}
+@container bk (max-width:460px) {
+  .bk .methods.alt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .bk .linkrow {
   margin-top: 16px;
 }

@@ -62,6 +62,18 @@ test('explicit coordinates remain a supported zero-key fallback for Maps short l
     mapsUrl:'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08'});
 });
 
+test('customer links need explicit dropped-pin evidence beyond opaque map data markers',async()=>{
+  for(const link of [
+    'https://www.google.com/maps/search/?query=Public+Landmark&data=!3d33.6!4d73.1',
+    'https://www.google.com/maps/@33.6,73.1,17z/data=!3d33.6!4d73.1',
+  ]){
+    const response=await handleWorkerRequest(post({link}),{});
+    assert.equal(response.status,422);
+    assert.equal((await response.json() as {code:string}).code,'NOT_EXACT_PIN');
+  }
+  assert.equal((await handleWorkerRequest(post({link:exact}),{})).status,200);
+});
+
 test('link endpoint refuses cross-origin and unrelated fields without resolving anything',async()=>{
   let calls=0;
   const opt={resolvePin:async()=>{calls++;return validPin;}};

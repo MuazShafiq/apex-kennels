@@ -12,6 +12,7 @@ const HOSTS=new Set([
   'www.google.com.pk','google.com.pk','maps.app.goo.gl'
 ]);
 const SHORT_HOST='maps.app.goo.gl';
+const COORDINATE_PAIR=/^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/;
 
 export type SharedPinResolution=
   | {ok:true;pin:GeoPin;verifiedBy:'explicit_coordinates'|'google_maps_place';
@@ -67,7 +68,7 @@ function exactGooglePin(url:URL,includeQuery:boolean):{pin:GeoPin;type:'explicit
     const hasPlacePin=pins.length>0;
     // Always detect conflicting coordinate queries, even for the place parser.
     for(const value of [...url.searchParams.getAll('q'),...url.searchParams.getAll('query')]){
-      const coordinates=value.trim().match(/^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/);
+      const coordinates=value.trim().match(COORDINATE_PAIR);
       if(coordinates){
         const pin=pakistanPin(Number(coordinates[1]),Number(coordinates[2]));
         if(!pin)return null;
@@ -102,14 +103,16 @@ function sharedTextLink(value:string):string{
   return links?.length===1?links[0]:value;
 }
 
-function namedPlaceUrl(url:URL):boolean{
-  if(url.searchParams.has('cid')||url.searchParams.has('query_place_id'))return true;
+function droppedPinUrl(url:URL,coordinateQuery:boolean):boolean{
+  if(url.searchParams.has('cid')||url.searchParams.has('query_place_id'))return false;
+  const queries=[...url.searchParams.getAll('q'),...url.searchParams.getAll('query')];
+  if(queries.some(query=>!COORDINATE_PAIR.test(query.trim())))return false;
   const slug=url.pathname.match(/^\/maps\/place\/([^/]+)/)?.[1];
-  if(!slug)return false;
+  // Without a coordinate-titled place, opaque data markers alone do not identify a dropped pin.
+  if(!slug)return coordinateQuery;
   try{
     const title=decodeURIComponent(slug).replace(/\+/g,' ');
-    return !/^-?\d{1,2}(?:\.\d+)?,\s*-?\d{1,3}(?:\.\d+)?$/.test(title)&&
-      !/^\d{1,2}°[^NS]*[NS]\s+\d{1,3}°[^EW]*[EW]$/i.test(title);
+    return COORDINATE_PAIR.test(title)||/^\d{1,2}°[^NS]*[NS]\s+\d{1,3}°[^EW]*[EW]$/i.test(title);
   }catch{return false;}
 }
 
@@ -130,7 +133,7 @@ export async function resolveSharedGoogleMapsPin(
   const value=raw.trim();
   const notExact={ok:false,reason:'NOT_EXACT_PIN'} as const;
   const exact=(found:NonNullable<ReturnType<typeof fromExactUrl>>,url?:URL):SharedPinResolution=>
-    options.droppedPinOnly&&url&&namedPlaceUrl(url)?notExact:{
+    options.droppedPinOnly&&url&&!droppedPinUrl(url,found.type==='explicit_coordinates')?notExact:{
       ok:true,pin:found.pin,verifiedBy:found.type,customerConfirmationRequired:true,roadEntranceConfirmed:false
     };
   let url:URL;
@@ -166,9 +169,10 @@ export async function resolveSharedGoogleMapsPin(
     if(!allowedGoogleMaps(next))return {ok:false,reason:'UNSUPPORTED_LINK'};
     const found=fromExactUrl(next.toString());
     if(found)return exact(found,next);
-    // A named or directions landing page supplies no dropped-pin evidence.
-    if(next.hostname.toLowerCase()!==SHORT_HOST&&
-      (/^\/maps\/(?:place|dir)(?:\/|$)/.test(next.pathname)||namedPlaceUrl(next)))return notExact;
+    // In customer mode, the redirect target itself must contain dropped-pin evidence.
+    if(next.hostname.toLowerCase()!==SHORT_HOST&&(options.droppedPinOnly||
+      /^\/maps\/(?:place|dir)(?:\/|$)/.test(next.pathname)||next.searchParams.has('cid')||
+      next.searchParams.has('query_place_id')))return notExact;
     current=next;
   }
   return {ok:false,reason:'REDIRECT_UNAVAILABLE'};

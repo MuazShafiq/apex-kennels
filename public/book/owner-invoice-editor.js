@@ -13,10 +13,29 @@
     const checkStatus=byId('check-correction-status');
     if(typeof dialog.showModal!=='function')return;
     trigger.hidden=false;
-    trigger.onclick=()=>dialog.showModal();
+    const blocked=byId('correction-blocked');
+    const stopQueued=byId('stop-queued-invoice');
+    let opener=trigger;
+    trigger.onclick=()=>{
+      opener=trigger;
+      if(stopQueued){
+        blocked.hidden=false;
+        form.hidden=true;
+      }
+      dialog.showModal();
+    };
+    if(stopQueued){
+      stopQueued.hidden=false;
+      stopQueued.onclick=()=>{
+        opener=stopQueued;
+        blocked.hidden=true;
+        form.hidden=false;
+        dialog.showModal();
+      };
+    }
     dialog.querySelectorAll('[data-close-correction]').forEach(button=>{button.onclick=()=>dialog.close();});
     dialog.addEventListener('close',()=>{
-      trigger.focus();
+      opener.focus();
       if(form)edit();
     });
     if(checkStatus?.hash)checkStatus.onclick=event=>{
@@ -79,7 +98,7 @@
     byId('edit-correction').onclick=focusEntry;
     confirmation.onchange=()=>{button.disabled=!confirmation.checked;};
     form.addEventListener('submit',event=>{
-      if(review.hidden||!confirmation.checked)event.preventDefault();
+      if(form.hidden||review.hidden||!confirmation.checked)event.preventDefault();
       else button.disabled=true;
     });
   }

@@ -16,6 +16,7 @@ const hidden=(name:string,value:string)=>'<input type="hidden" name="'+name+'" v
 const check=(name:string,text:string,required=false)=>'<label class="check"><input type="checkbox" name="'+name+'" value="true"'+
   (required?' required':'')+'><span>'+text+'</span></label>';
 const field=(name:string,text:string,extra='')=>'<label class="field" for="'+name+'">'+text+'</label><input id="'+name+'" name="'+name+'" '+extra+'>';
+const syntheticWarning='<p class="invoice-message warn" role="status"><strong>SYNTHETIC · NOT PAYABLE · CUSTOMER DELIVERY BLOCKED</strong></p>';
 const status=(label:string,tone:string)=>'<span class="invoice-chip '+tone+'">'+label+'</span>';
 const timeFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',
   hourCycle:'h23',timeZone:'Asia/Karachi'});
@@ -108,7 +109,7 @@ function approvePanel(review:ReviewSnapshot,revision:number,data:InvoicePage,inc
     form('approve',review.booking.id,hidden('revision',String(revision))+'<p id="approve-reason">'+
       (review.booking.synthetic?'Review only.':!canIssue?'The invoice stays approved until issuance is available.':
         canRecordConsent?'No WhatsApp agreement recorded for this invoice.':'WhatsApp delivery is disabled.')+
-      '</p><p class="invoice-message ok" id="approve-ready" role="status" hidden>Ready to approve. Every check has passed.</p>'+
+      '</p><p class="invoice-message ok" id="approve-ready" role="status" hidden>Review complete. Approval rechecks the current booking, saved revision and payment setup.</p>'+
       (review.transport?check('transportVerified','I checked the actual kennel entrance, Bawli approach and customer entrances, including both driving loops.',true)+
         check('fuelVerified','I verified this saved fuel price with its date and source, and checked exceptions.',true):'')+
       (canRecordConsent?'<fieldset><legend>Customer WhatsApp consent</legend><p>Record explicit consent to receive this invoice PDF. Leave all three fields blank for approval without delivery.</p>'+
@@ -125,7 +126,8 @@ function timeline(invoice:ApprovedInvoice,data:InvoicePage):string{
   const state=delivery?.state;
   const accepted=state==='provider_accepted'||state==='delivered'||Boolean(delivery?.providerMessageId);
   const unknown=state==='ambiguous'||state==='sending';
-  const current=state==='queued'?'Queued':state==='sending'?'Sending':state==='ambiguous'?'Delivery unknown':
+  const stopped=state==='queued'&&Boolean(data.correction);
+  const current=stopped?'Queued delivery stopped':state==='queued'?'Queued':state==='sending'?'Sending':state==='ambiguous'?'Delivery unknown':
     state==='failed'?'Not delivered':state==='delivered'?'Delivered':accepted?'Sent · awaiting delivery confirmation':
     invoice.status==='issued'?'Issued':'Approved';
   const tone=state==='failed'?'danger':unknown?'warn':state==='delivered'?'ok':'info';
@@ -133,7 +135,7 @@ function timeline(invoice:ApprovedInvoice,data:InvoicePage):string{
     '<li class="timeline-'+stepTone+'"><span class="step-dot" aria-hidden="true">'+
     (stepTone==='done'?'✓':stepTone==='unknown'?'?':stepTone==='failed'?'×':'')+'</span><span><b>'+label+
     '</b><small>'+[note,time(at)].filter(Boolean).join(' · ')+'</small></span></li>';
-  const deliveryNote=state==='delivered'?'Confirmed':state==='failed'?'Not delivered':state==='ambiguous'?'Check status first':
+  const deliveryNote=stopped?'Stopped before dispatch':state==='delivered'?'Confirmed':state==='failed'?'Not delivered':state==='ambiguous'?'Check status first':
     state==='sending'?'Sending':state==='queued'?'Queued':'Awaiting confirmation';
   const waitingIssue=invoice.snapshot.review.booking.synthetic?'Review only':'Awaiting issuance';
   const showDelivery=data.sendEnabled||Boolean(delivery)||Boolean(invoice.snapshot.consent);
@@ -158,6 +160,9 @@ function deliveryPanel(invoice:ApprovedInvoice,data:InvoicePage):string{
       '" target="_blank" rel="noopener">Open invoice</a><a class="quiet" href="/staff/invoices/pdf?id='+id+'">Download issued PDF</a></p>';
   }
   if(data.correction)return content+'</section>';
+  if(state==='queued')content+='<section id="queued-invoice-status" tabindex="-1">'+
+    '<h3>Queued delivery</h3><p>If delivery is still queued, you can stop it before it sends.</p>'+
+    '<button type="button" class="quiet" id="stop-queued-invoice" hidden>Stop queued delivery</button></section>';
   if(invoice.status==='approved'){
     if(invoice.snapshot.review.booking.synthetic)content+='<p>Synthetic approvals cannot be issued.</p>';
     else if(!data.issuanceEnabled||invoice.snapshot.deliveryRequested&&!data.sendEnabled)content+=
@@ -200,18 +205,20 @@ function correctionPanel(invoice:ApprovedInvoice,data:InvoicePage):string{
     '<p>'+esc(correction.reason)+' · '+esc(correction.actor)+' · '+time(correction.createdAt)+'</p>'+
     (correction.replacementReference?'<p>Private replacement evidence · '+esc(correction.replacementReference)+'</p>':'')+'</section>';
   const state=data.delivery?.state;
-  const blocked=state==='queued'||state==='sending'||state==='ambiguous';
+  const queued=state==='queued';
+  const unknown=state==='sending'||state==='ambiguous';
   const reconcile=Boolean(invoice.snapshot.consent)&&(state==='sending'||state==='ambiguous');
   const replacement=invoice.status==='issued';
   return '<section class="invoice-card correction-entry"><h2>Corrections</h2>'+
     '<p>The original invoice, its number and its PDF stay unchanged.</p>'+
     '<button type="button" class="quiet" id="open-correction" hidden>Record a correction</button>'+
     '<dialog class="correction-dialog" id="correction-dialog" aria-labelledby="correction-title"><h2 id="correction-title">Record a correction?</h2>'+
-    (blocked?'<p class="invoice-message warn"><strong>Reconcile delivery first</strong><br>Check invoice '+number+
-      '’s '+(state==='queued'?'queued':'unconfirmed')+' delivery before recording a correction.</p><div class="dialog-actions">'+
+    (queued||unknown?'<div id="correction-blocked"><p class="invoice-message warn"><strong>Reconcile delivery first</strong><br>Check invoice '+number+
+      '’s '+(queued?'queued':'unconfirmed')+' delivery before recording a correction.</p><div class="dialog-actions">'+
       '<button type="button" class="secondary" data-close-correction>Close</button><a class="action" href="'+
-      (reconcile?'#reconcile-delivery':'/staff/invoices/view?id='+encodeURIComponent(invoice.id))+'" id="check-correction-status">Check status</a></div>':
-      '<form method="post" action="/staff/invoices/correct">'+hidden('id',invoice.id)+
+      (queued?'#queued-invoice-status':reconcile?'#reconcile-delivery':'/staff/invoices/view?id='+encodeURIComponent(invoice.id))+
+      '" id="check-correction-status">Check status</a></div></div>':'')+
+    (unknown?'':'<form method="post" action="/staff/invoices/correct"'+(queued?' hidden':'')+'>'+hidden('id',invoice.id)+
       '<div id="correction-entry"><p>Choose what happened.</p><fieldset class="correction-options"><legend>Correction type</legend>'+
       '<label><input type="radio" name="kind" value="cancel" checked><span><strong>Stop future issuance and delivery</strong><small>Keep the original record.</small></span></label>'+
       (replacement?'<label><input type="radio" name="kind" value="replace"><span><strong>Record a manual Canva replacement</strong><small>Use a separate invoice and number.</small></span></label>':'')+
@@ -236,7 +243,7 @@ const ownerInvoiceScript='<script src="/book/owner-invoice-editor.js" defer></sc
 export function renderOwnerInvoiceEditorPanel(data:Omit<InvoicePage,'saved'|'invoice'|'correction'|'delivery'>&{saved:SavedReview}):string{
   if(!data.approvalEnabled)return '';
   const {saved}=data;
-  return '<div class="owner-invoice-workflow">'+ownerEditor(saved)+approvePanel(saved.snapshot,saved.revision,data,true)+'</div>'+ownerInvoiceScript;
+  return '<div class="owner-invoice-workflow">'+(saved.snapshot.booking.synthetic?syntheticWarning:'')+ownerEditor(saved)+approvePanel(saved.snapshot,saved.revision,data,true)+'</div>'+ownerInvoiceScript;
 }
 
 function invoiceSummary(data:InvoicePage,review:ReviewSnapshot,revision:number,preview?:string):string{
@@ -260,7 +267,7 @@ function invoiceSummary(data:InvoicePage,review:ReviewSnapshot,revision:number,p
 export function renderOwnerInvoiceLockedPanel(data:Omit<InvoicePage,'saved'>&{invoice:ApprovedInvoice}):string{
   if(!data.approvalEnabled)return '';
   const {invoice}=data;
-  return '<div class="owner-invoice-workflow">'+invoiceSummary(data,invoice.snapshot.review,invoice.snapshot.reviewRevision)+
+  return '<div class="owner-invoice-workflow">'+(invoice.snapshot.review.booking.synthetic?syntheticWarning:'')+invoiceSummary(data,invoice.snapshot.review,invoice.snapshot.reviewRevision)+
     deliveryPanel(invoice,data)+correctionPanel(invoice,data)+'</div>'+(data.correction?'':ownerInvoiceScript);
 }
 
@@ -280,7 +287,7 @@ export function renderInvoiceApprovalPage(data:InvoicePage):string{
     '<header class="invoice-heading"><div><p>Estimate &amp; invoice</p><h1>'+title+'</h1><p>'+esc(review.booking.petNames)+
     ' · '+esc(review.booking.customerName)+'</p><p>'+esc(review.booking.startDate)+' → '+esc(review.booking.endDate)+'</p></div>'+
     '<strong>'+pkr(review.quote.totalPkr)+'</strong></header>'+
-    (review.booking.synthetic?'<p class="invoice-message warn" role="status"><strong>SYNTHETIC · NOT PAYABLE · CUSTOMER DELIVERY BLOCKED</strong></p>':'')+
+    (review.booking.synthetic?syntheticWarning:'')+
     invoiceSummary(data,review,revision,preview)+
     (editor?ownerEditor(saved):'')+(invoice?deliveryPanel(invoice,data)+correctionPanel(invoice,data):approvePanel(review,revision,data))+
     '</main>'+((editor||invoice&&!data.correction)?ownerInvoiceScript:'')+'</body></html>';

@@ -97,7 +97,7 @@ export function mountStayCounter(counter, plaqueDate) {
     strip.style.setProperty("--n", Math.min(days, 40));
     strip.style.setProperty("--g", days > 20 ? "2px" : "3px");
     if (rate === null) {
-      calculation.textContent = billedDays + " · ask us for current rates";
+      calculation.textContent = billedDays + " · rate on request";
       total.textContent = "—";
       savings.hidden = original.hidden = true;
       return;

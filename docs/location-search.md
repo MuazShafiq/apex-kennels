@@ -2,6 +2,8 @@
 
 **Superseded 2026-11-17 by [canonical founder scope #93](https://github.com/MuazShafiq/apex-kennels/issues/93).** Customer Geoapify autocomplete is retired. The current experience is [the exact vehicle-gate picker](customer-shared-map-pins.md): one locally served MapLibre library, the free OpenFreeMap basemap, consumer Google Maps link/paste and permissioned GPS. No billing account, Places SDK, metered map provider or reverse geocoding is used.
 
+The December 4 V12 approval also retires the dormant December 2 Google Places UI Kit path. The customer form, Worker config and CSP no longer load it or expose a browser key. Named place and map viewport links are rejected for customer pickup and drop-off. The exact dropped-pin resolver and staff Maps tooling remain available.
+
 ## Removed
 
 - `public/book` autocomplete controls, candidate ranking/selection and provider attribution (replaced by the explicit gate picker).

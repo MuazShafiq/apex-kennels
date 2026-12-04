@@ -18,29 +18,21 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
 
   const dropoffPanel=document.getElementById('dropoff-location');
   const SERVICE_BOUNDS=[[72.81,33.43],[73.30,33.84]];
-  // Transport words and states follow the canonical design board (2 Dec 2026):
-  // one status line per gate with a tone (guidance, busy, err; found and ok are announced only).
   const locationErrors={
-    OUT_OF_SERVICE_AREA:'This point is outside Islamabad and Rawalpindi, so we can’t offer transport there.',
-    NOT_EXACT_PIN:'This link doesn’t have an exact gate pin. In Google Maps, touch and hold your gate until a red pin drops and share it, or paste its latitude, longitude.',
-    LINK_UNAVAILABLE:'Google Maps couldn’t open that link. Choose your gate on the map, or paste the pin’s latitude, longitude.',
-    UNSUPPORTED_LINK:'Paste a Google Maps pin link or the pin’s latitude, longitude, or choose your gate on the map.'
+    OUT_OF_SERVICE_AREA:'That spot is outside Islamabad and Rawalpindi. We can’t offer transport there.',
+    NOT_EXACT_PIN:'That link has no exact pin. Choose on the map instead.',
+    LINK_UNAVAILABLE:'We couldn’t open that link. Choose on the map instead.',
+    UNSUPPORTED_LINK:'Paste a Google Maps link or coordinates, or choose on the map.'
   };
-  const gateMessages={
-    network:'We couldn’t check that link. Check your connection, or paste the pin’s latitude, longitude.',
-    gpsDenied:'Location access is off. Choose on the map, or paste your gate’s pin instead.',
-    gpsNone:'We couldn’t find your location. Choose on the map, or paste your gate’s pin instead.',
-    typing:'Enter the pin’s latitude, longitude, or press Done to check a link.',
-    moved:'Map moved. Confirm the gate again.',
-    place:'Place found. Choose the exact gate on the map.',
-    mapDown:'The map didn’t load. Paste your gate’s pin, or use your current location.',
-    searching:'Finding that place…',
-    searchNear:'Map opened near the place you chose. Pin the exact vehicle entrance, then confirm.',
-    searchOut:'That place is outside Islamabad and Rawalpindi, so we can’t offer transport there. Search again or choose on the map.',
-    searchFail:'We couldn’t open that place. Search again, or choose your gate on the map.',
-    searchDown:'Address search isn’t available right now. Choose on the map, use your current location, or paste a link.'
+  const locationMessages={
+    network:'We couldn’t check that link. Try again, or choose on the map.',
+    gpsDenied:'Location is off. Choose on the map instead.',
+    gpsNone:'We couldn’t find your location. Choose on the map instead.',
+    mapDown:'The map didn’t load. Use your location or paste a Maps link.',
+    mapDownPin:'The map didn’t load. Check this pin, then confirm it.'
   };
-  const sourceLabels={'Map pin':'Placed on our map','Google Maps pin':'From your Google Maps link','Exact pin':'From your coordinates','Current location':'From your current location'};
+  const mapPinSource='Placed on our map';
+  const coordinatesOf=({latitude,longitude})=>latitude.toFixed(5)+', '+longitude.toFixed(5);
   let requestId=crypto.randomUUID();
   const traitNames=['friendly','fears','climber','foodSensitivities','barksExcessively','allergies','biteHistory','medicalConditions'];
   let challenge=null,turnstileId=null,sending=false;
@@ -65,145 +57,180 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const pair=value.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
     return pair?{latitude:Number(pair[1]),longitude:Number(pair[2])}:null;
   }
-  // Exact candidates and confirmed gates are separate. No source can confirm itself.
   function locationControl(prefix){
-    const name=prefix?'drop-off':'pickup';
     const title=prefix?'Drop-off':'Pickup';
-    const input=document.getElementById(prefix+'maps-link');
-    const google=document.getElementById(prefix+'google-gate');
-    const status=document.getElementById(prefix+'coordinate-status');
-    const link=document.getElementById(prefix+'selected-location-link');
-    const locate=document.getElementById(prefix+'locate');
-    const choose=document.getElementById(prefix+'choose-map');
-    const review=document.getElementById(prefix+'gate-review');
-    const confirm=document.getElementById(prefix+'confirm-gate');
-    const change=document.getElementById(prefix+'change-gate');
-    const card=document.getElementById(prefix+'gate-card');
-    const state=document.getElementById(prefix+'gate-state');
-    const coordinates=document.getElementById(prefix+'gate-coordinates');
-    const sourceText=document.getElementById(prefix+'gate-source');
-    const confirmed=document.getElementById(prefix+'gate-confirmed');
-    const methods=choose.closest('[data-gate-methods]');
-    const primaryAction=choose.parentNode;
-    const primaryLabel=choose.querySelector('b');
-    const chooseLabel=primaryLabel.textContent;
-    const confirmedNote=card.querySelector('[data-confirmed-note]');
-    let point=null,candidate=null,mapStart=null,fallbackCandidate=false,version=0,uncommitted=false,pastePending=false;
-    function setStatus(text,tone,fromLink){
+    const byId=name=>document.getElementById(prefix+name);
+    const panel=prefix?dropoffPanel:pickupPanel;
+    const input=byId('maps-link');
+    const linkRow=byId('maps-link-row');
+    const paste=$('[data-paste]',panel);
+    const status=byId('coordinate-status');
+    const locate=byId('locate');
+    const choose=byId('choose-map');
+    const adjust=byId('adjust-pin');
+    const confirm=byId('confirm-gate');
+    const change=byId('change-gate');
+    const card=byId('gate-card');
+    const state=byId('gate-state');
+    const coordinates=byId('gate-coordinates');
+    const source=byId('gate-source');
+    const methods=$('[data-g-pick]',panel);
+    const current=$('[data-keep]',panel);
+    const keep=$('[data-keep-btn]',current);
+    // Updates use a separate draft. The saved pin stays in use until confirmation.
+    let point=null, waiting=null, replacing=false, mapUnavailable=false;
+    let requestVersion=0, uncommitted=false, pastePending=false;
+    function setStatus(text='',tone,fromLink=false){
       if(status.textContent!==text)status.textContent=text;
       if(text&&tone)status.dataset.tone=tone;else delete status.dataset.tone;
       if(tone==='err'&&fromLink)input.setAttribute('aria-invalid','true');
-      else if(!input.closest('.bad'))input.removeAttribute('aria-invalid');
+      else if(!panel.classList.contains('bad'))input.removeAttribute('aria-invalid');
     }
-    function setReview(visible){review.hidden=!visible;confirm.hidden=!visible;}
-    function renderCandidate(){
-      card.hidden=!candidate;
-      confirmed.hidden=!point;
-      confirmedNote.hidden=!point;
-      if(candidate&&choose.parentNode===primaryAction){
-        confirmed.parentNode.insertBefore(choose,change);
-        choose.classList.add('tl');
-        primaryLabel.textContent='Adjust on map';
-      }else if(!candidate&&choose.parentNode!==primaryAction){
-        primaryAction.prepend(choose);
-        choose.classList.remove('tl');
-        primaryLabel.textContent=chooseLabel;
+    function render(){
+      const shown=waiting||(replacing?null:point);
+      methods.hidden=!!shown;
+      current.hidden=!replacing;
+      if(replacing)$('[data-keep-co]',current).textContent=coordinatesOf(point);
+      card.hidden=!shown;
+      card.classList.toggle('ok',!!shown&&!waiting);
+      if(shown){
+        source.textContent=shown.source;
+        coordinates.textContent=coordinatesOf(shown);
       }
-      choose.hidden=!!point;
-      link.hidden=!point;
-      methods.hidden=!!point;
-      card.classList.toggle('ok',!!point);
+      confirm.hidden=!waiting;
+      adjust.hidden=!shown||!!waiting||mapUnavailable;
+      state.textContent=point?'Confirmed':waiting?'To confirm':'Not set';
       state.classList.toggle('ok',!!point);
-      state.textContent=point?'Confirmed':candidate?'Check and confirm':'Not set';
-      state.classList.toggle('warn',!point&&!!candidate);
+      state.classList.toggle('warn',!point&&!!waiting);
       updateSummary();
     }
-    function clear(text,tone,fromLink){
-      point=null;candidate=null;mapStart=null;setReview(false);link.hidden=true;link.removeAttribute('href');
-      setStatus(text||'',tone,fromLink);
-      renderCandidate();
+    function showLink(open){
+      linkRow.hidden=!open;
+      paste.setAttribute('aria-expanded',String(open));
     }
-    function setCandidate(latitude,longitude,source){
-      if(!inServiceArea(latitude,longitude)){
-        clear(locationErrors.OUT_OF_SERVICE_AREA,'err',source==='Exact pin'||source==='Google Maps pin');return false;
-      }
-      point=null;mapStart=null;
-      candidate={latitude:Math.round(latitude*1e7)/1e7,longitude:Math.round(longitude*1e7)/1e7};
-      fallbackCandidate=source!=='Map pin';
-      setReview(fallbackCandidate);
-      setStatus(title+' pin found. Check it, then confirm this gate.','found');
-      link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(candidate.latitude+','+candidate.longitude);
-      coordinates.textContent=candidate.latitude.toFixed(5)+', '+candidate.longitude.toFixed(5);
-      sourceText.textContent=sourceLabels[source]||source||'Selected pin';
-      renderCandidate();
-      return true;
+    function resetLink(){
+      input.value='';
+      uncommitted=false;
+      showLink(false);
     }
-    function confirmCandidate(){
-      if(!candidate)return;
-      point={...candidate};setReview(false);
-      setStatus(title+' gate confirmed.','ok');
-      renderCandidate();
+    function clearWaiting(){
+      waiting=null;
+      setStatus();
+      render();
+    }
+    function commit(pin){
+      point={...pin,latitude:Math.round(pin.latitude*1e7)/1e7,longitude:Math.round(pin.longitude*1e7)/1e7};
+      waiting=null;
+      replacing=false;
+      resetLink();
+      if(panel.classList.contains('bad'))setError(panel,'');
+      setStatus(title+' location confirmed.','ok');
+      render();
+    }
+    function focusCard(){
+      card.focus({preventScroll:true});
     }
     const control={
-      name,choose,slot:document.getElementById(prefix+'map-slot'),
-      point:()=>point,candidate:()=>candidate,mapStart:()=>mapStart,setCandidate,confirm:confirmCandidate,
-      canReviewInline:()=>!!candidate&&!point&&fallbackCandidate,
-      showFallbackReview:visible=>{setReview(visible&&!!candidate&&!point&&fallbackCandidate);},
-      mapUnavailable:()=>{if(!candidate&&!point)setStatus(gateMessages.mapDown,'err');},
-      openGoogle:()=>{google.open=true;input.focus();},
-      invalidate:()=>{input.value='';clear(gateMessages.moved);},
-      focus:()=>candidate&&!review.hidden?confirm.focus():choose.focus(),
-      restoreMapFocus:()=> (point?change:choose).focus(),
-      cancelPending:()=>{version++;control.onCancelSearch?.();},
-      // A searched place only positions the map; the customer still pins and confirms the gate.
-      openNear:(latitude,longitude,intent)=>{
-        version++;uncommitted=false;input.value='';clear(gateMessages.searchNear);
-        mapStart={latitude,longitude,search:true};gateMap.open(control,intent);
+      name:title.toLowerCase(),title,panel,point:()=>point&&{latitude:point.latitude,longitude:point.longitude},candidate:()=>waiting,
+      focus:()=> (waiting?confirm:point&&!replacing?card:choose).focus(),
+      cancelPending(){
+        requestVersion++;
+        if(status.dataset.tone==='busy')setStatus();
       },
-      beginSearch:()=>{
-        const requestVersion=++version;
-        const intent=gateMap.userIntent();
-        uncommitted=false;clear(gateMessages.searching,'busy');
-        return {intent,isCurrent:()=>requestVersion===version&&gateMap.hasIntent(intent)&&!control.slot.closest('[hidden]')};
+      reset(){
+        requestVersion++;
+        point=null;
+        replacing=false;
+        resetLink();
+        clearWaiting();
       },
-      say:setStatus,
-      onCancelSearch:null,
-      onReset:null,
-      reset:(focus=false)=>{
-        version++;uncommitted=false;input.value='';clear();
-        if(!control.onReset?.(focus)&&focus)control.openGoogle();
-      }
+      mapAvailable(){
+        if(!mapUnavailable)return;
+        mapUnavailable=false;
+        render();
+      },
+      mapFailed(initial,opener){
+        mapUnavailable=true;
+        const canConfirm=initial&&opener!==adjust;
+        if(canConfirm)waiting=initial;
+        render();
+        setStatus(canConfirm?locationMessages.mapDownPin:locationMessages.mapDown,'err');
+        (canConfirm?confirm:opener===adjust?card:opener).focus({preventScroll:true});
+      },
+      commit,
+      focusCard
     };
-    confirm.addEventListener('click',()=>{confirmCandidate();change.focus();});
-    const openMap=()=>{control.cancelPending();gateMap.open(control);};
-    choose.addEventListener('click',openMap);
-    change.addEventListener('click',()=>{
-      gateMap.closeFor(control);control.reset(true);
+    function begin(){
+      gateMap.closeFor(control);
+      return {version:++requestVersion,intent:gateMap.userIntent(control)};
+    }
+    function isCurrent({version,intent}){
+      return version===requestVersion&&gateMap.hasIntent(intent)&&!panel.closest('[hidden]');
+    }
+    function pinToMap(latitude,longitude,source,opener,intent,accuracy){
+      if(!inServiceArea(latitude,longitude)){
+        setStatus(locationErrors.OUT_OF_SERVICE_AREA,'err',opener===input);
+        return;
+      }
+      setStatus();
+      gateMap.open(control,opener,{latitude,longitude,source,accuracy},intent);
+    }
+    choose.addEventListener('click',()=>{
+      begin();uncommitted=false;clearWaiting();
+      gateMap.open(control,choose);
     });
-    async function resolve(value,requestVersion,intent){
+    adjust.addEventListener('click',()=>{
+      begin();setStatus();
+      gateMap.open(control,adjust,point);
+    });
+    change.addEventListener('click',()=>{
+      begin();resetLink();replacing=!!point;clearWaiting();
+      choose.focus();
+    });
+    keep.addEventListener('click',()=>{
+      begin();resetLink();replacing=false;clearWaiting();
+      focusCard();
+    });
+    confirm.addEventListener('click',()=>{
+      if(!waiting)return;
+      commit(waiting);focusCard();
+    });
+    paste.addEventListener('click',()=>{
+      const open=linkRow.hidden;
+      if(!open){
+        begin();uncommitted=false;setStatus();
+      }
+      showLink(open);
+      if(open)input.focus();
+    });
+    async function resolve(value,request){
       try{
         const response=await fetch('/api/book/location',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:value})});
-        const data=await response.json();if(requestVersion!==version)return;
-        if(!response.ok){
+        const data=await response.json();
+        if(!isCurrent(request))return;
+        if(!response.ok||!Number.isFinite(data.latitude)||!Number.isFinite(data.longitude)){
           const code=data?.code;
-          clear(Object.hasOwn(locationErrors,code)?locationErrors[code]:locationErrors.UNSUPPORTED_LINK,'err',true);return;
+          const error=Object.hasOwn(locationErrors,code)?locationErrors[code]:response.ok?locationErrors.NOT_EXACT_PIN:locationErrors.UNSUPPORTED_LINK;
+          setStatus(error,'err',true);
+          return;
         }
-        if(data.mapStart){
-          clear(gateMessages.place);
-          mapStart=data.mapStart;
-          gateMap.open(control,intent);
-        }else setCandidate(data.latitude,data.longitude,'Google Maps pin');
+        pinToMap(data.latitude,data.longitude,'From your Maps link',input,request.intent);
       }catch{
-        if(requestVersion===version)clear(gateMessages.network,'err',true);
+        if(isCurrent(request))setStatus(locationMessages.network,'err',true);
       }
     }
     function readInput(){
       if(!uncommitted)return;
       uncommitted=false;
-      const requestVersion=++version,value=input.value.trim();
-      const intent=gateMap.userIntent();
-      clear(value?'Checking your link…':undefined,value?'busy':undefined);
-      if(value)void resolve(value,requestVersion,intent);
+      const request=begin(),value=input.value.trim();
+      if(!value){setStatus();return;}
+      const pair=explicitCoordinates(value);
+      if(pair){
+        pinToMap(pair.latitude,pair.longitude,'From your coordinates',input,request.intent);
+        return;
+      }
+      setStatus('Checking your link…','busy');
+      void resolve(value,request);
     }
     input.addEventListener('paste',()=>{
       pastePending=true;
@@ -212,18 +239,10 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     input.addEventListener('input',event=>{
       const pasted=pastePending||event.inputType==='insertFromPaste';
       pastePending=false;
-      control.cancelPending();gateMap.closeFor(control);gateMap.userIntent();
+      begin();
       uncommitted=true;
-      // Numeric input can preview a local candidate without opening a map or
-      // stealing focus. Every subsequent edit still invalidates confirmation.
-      const value=input.value.trim();
-      const pair=explicitCoordinates(value);
-      if(pair){
-        uncommitted=false;
-        setCandidate(pair.latitude,pair.longitude,'Exact pin');return;
-      }
-      if(pasted){readInput();return;}
-      clear(value?gateMessages.typing:undefined);
+      setStatus();
+      if(pasted)readInput();
     });
     input.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.isComposing)return;
@@ -232,14 +251,16 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     });
     input.addEventListener('change',readInput);
     locate.addEventListener('click',()=>{
-      control.cancelPending();uncommitted=false;gateMap.closeFor(control);input.value='';
-      gateMap.userIntent();
-      if(!navigator.geolocation){clear(gateMessages.gpsNone,'err');return;}
-      const requestVersion=version;clear('Finding your location…','busy');
+      const request=begin();
+      uncommitted=false;input.value='';
+      if(!navigator.geolocation){setStatus(locationMessages.gpsNone,'err');return;}
+      setStatus('Finding your location…','busy');
       navigator.geolocation.getCurrentPosition(result=>{
-        if(requestVersion===version)setCandidate(result.coords.latitude,result.coords.longitude,'Current location');
+        if(!isCurrent(request))return;
+        const {latitude,longitude,accuracy}=result.coords;
+        pinToMap(latitude,longitude,'Your location',locate,request.intent,accuracy);
       },error=>{
-        if(requestVersion===version)clear(error?.code===1?gateMessages.gpsDenied:gateMessages.gpsNone,'err');
+        if(isCurrent(request))setStatus(error?.code===1?locationMessages.gpsDenied:locationMessages.gpsNone,'err');
       },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
     });
     return control;
@@ -249,13 +270,16 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   // One local, pinned CSP build and one hosted basemap, loaded only on demand.
   const gateMap=(function(){
     const panel=document.getElementById('gate-picker');
+    const title=document.getElementById('gate-picker-title');
     const status=document.getElementById('map-status');
     const loading=document.getElementById('map-loading');
+    const coordinate=document.getElementById('map-coordinate');
+    const zoomLevel=document.getElementById('map-zoom-level');
     const confirm=document.getElementById('map-confirm');
-    const fallback=document.getElementById('map-fallback');
+    const confirmLabel=document.getElementById('map-confirm-label');
     const closeButton=document.getElementById('map-close');
     const mapStyle='https://tiles.openfreemap.org/styles/liberty';
-    let active=null,map=null,library=null,ready=false,failed=false,contextLost=false,positioning=false,loadTimer=null,openVersion=0,intentVersion=0,lastView=null,movementActive=false,selectedEntrance=false;
+    let active=null,map=null,library=null,ready=false,positioning=false,loadTimer=null,openVersion=0,intentVersion=0;
     function loadLibrary(){
       if(window.maplibregl)return Promise.resolve();
       if(library)return library;
@@ -271,104 +295,116 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       }).catch(error=>{library=null;throw error;});
       return library;
     }
+    function mapPoint(){
+      if(!map)return null;
+      const {lat:latitude,lng:longitude}=map.getCenter();
+      return {latitude,longitude};
+    }
+    function updateText(element,value){
+      if(element.textContent!==value)element.textContent=value;
+    }
     function update(){
-      const closeEnough=map&&map.getZoom()>=16;
-      const inline=active?.canReviewInline();
-      confirm.disabled=!ready||failed||contextLost||movementActive||!closeEnough||!active?.candidate();
-      loading.hidden=ready&&!contextLost;
-      loading.textContent=failed||contextLost?'Map unavailable':'Loading map…';
-      fallback.textContent=inline?'Review this pin without the map':'Use a Google Maps link or GPS instead';
-      if(failed||contextLost){
-        status.textContent=inline?'The map is unavailable. You can still review your coordinates and confirm the gate.':'The map is unavailable. Paste an exact pin or use your current location to continue.';
-        return;
+      if(!active)return;
+      const point=mapPoint();
+      const zoom=map?.getZoom()??0;
+      const inBounds=!!point&&inServiceArea(point.latitude,point.longitude);
+      const closeEnough=zoom>=16;
+      confirm.disabled=!ready||active.moving||!inBounds||!closeEnough;
+      loading.hidden=ready;
+      coordinate.hidden=zoomLevel.hidden=!ready;
+      if(ready){
+        updateText(coordinate,coordinatesOf(point));
+        updateText(zoomLevel,closeEnough?'Street level':zoom>=13?'Neighbourhood: zoom in':'Area view: zoom in');
       }
-      if(ready&&active?.mapStart()){
-        status.textContent=active.mapStart().search?'This map is near the place you chose. Move the map or tap the exact gate.':'This map is near the shared place. Move the map or tap the exact gate.';return;
-      }
-      status.textContent=!ready?'Loading the map. Link, coordinates and GPS also work without it.':!closeEnough?'Zoom in to the entrance, then place the pin on your gate.':active?.candidate()?'Check the pin is on your gate, then confirm.':'Move the map or tap your gate, then confirm.';
+      status.classList.toggle('warn',ready&&(!closeEnough||!inBounds));
+      if(!ready){updateText(status,'Loading map…');return;}
+      if(!inBounds){updateText(status,'Outside Islamabad and Rawalpindi.');return;}
+      if(!closeEnough){updateText(status,'Zoom in closer.');return;}
+      if(active.moved){updateText(status,'Check the pin, then confirm.');return;}
+      const initial=active.initial;
+      const source=initial?.source;
+      const accuracy=Number.isFinite(initial?.accuracy)?' · within about '+Math.max(1,Math.round(initial.accuracy))+' m':'';
+      updateText(status,source?source+accuracy+'. Check the pin, then confirm.':'Move the map under the pin, or tap the spot.');
+    }
+    function close(restoreFocus=true){
+      const closing=active;
+      active=null;
+      openVersion++;
+      if(panel.open)panel.close();
+      document.body.classList.remove('gate-map-open');
+      if(restoreFocus)closing?.opener.focus({preventScroll:true});
     }
     function fail(){
       clearTimeout(loadTimer);
-      map?.remove();map=null;ready=false;failed=true;contextLost=false;update();
+      map?.remove();
+      map=null;ready=false;
+      if(!active)return;
+      const {control,initial,opener}=active;
+      close(false);
+      control.mapFailed(initial,opener);
     }
     function position(){
-      if(!map||!active)return;
-      positioning=true;movementActive=false;selectedEntrance=false;map.stop();
-      const p=active.candidate()||active.point()||active.mapStart();
-      map.resize();map.jumpTo({center:p?[p.longitude,p.latitude]:[73.06,33.65],zoom:p?17:11.5});
-      lastView={...map.getCenter(),zoom:map.getZoom()};
-      positioning=false;map.triggerRepaint();update();
+      positioning=true;
+      map.stop();
+      const pin=active.initial;
+      map.resize();
+      map.jumpTo({center:pin?[pin.longitude,pin.latitude]:[73.06,33.65],zoom:pin?17:11.5});
+      active.center=mapPoint();
+      positioning=false;
+      map.triggerRepaint();update();
     }
-    function close(restoreFocus=true,userAction=true){
-      openVersion++;movementActive=false;selectedEntrance=false;if(userAction)intentVersion++;
-      if(panel.open)panel.close();
-      document.body.classList.remove('gate-map-open');
-      if(active){
-        active.showFallbackReview(true);
-        active.choose.setAttribute('aria-expanded','false');
-        if(restoreFocus)active.restoreMapFocus();
-      }
-    }
-    async function open(control,intent){
-      if(control.slot.closest('[hidden]')||(intent!==undefined&&intent!==intentVersion))return;
-      if(intent===undefined)intentVersion++;
-      close(false,false);active=control;control.slot.append(panel);
-      document.getElementById('gate-picker-title').textContent='Choose your '+control.name+' gate';
+    async function open(control,opener,initial=null,intent){
+      if(control.panel.closest('[hidden]')||(intent!==undefined&&intent!==intentVersion))return;
+      close(false);
+      active={control,opener,initial,moved:false,moving:false,center:null};
+      title.textContent=control.title+' location';
+      confirmLabel.textContent='Confirm '+control.name+' location';
       panel.showModal();
       document.body.classList.add('gate-map-open');
-      control.showFallbackReview(false);
-      control.choose.setAttribute('aria-expanded','true');
-      closeButton.focus();failed=false;
+      closeButton.focus();
       const thisOpen=++openVersion;update();
       try{
-        await loadLibrary();if(thisOpen!==openVersion||control.slot.closest('[hidden]'))return;
+        await loadLibrary();
+        if(thisOpen!==openVersion||control.panel.closest('[hidden]'))return;
         if(!map){
           window.maplibregl.setWorkerUrl('/book/vendor/maplibre-gl-csp-worker-5.6.1.js');
-          map=new window.maplibregl.Map({container:'map-canvas',style:mapStyle,center:[73.06,33.65],zoom:11.5,minZoom:9,maxZoom:20,maxBounds:SERVICE_BOUNDS,attributionControl:false,dragRotate:false,pitchWithRotate:false});
+          // Check the pin against the service area, not the viewport. MapLibre
+          // viewport bounds would shift an exact pin close to the area's edge.
+          map=new window.maplibregl.Map({
+            container:'map-canvas',style:mapStyle,center:[73.06,33.65],zoom:11.5,
+            minZoom:9,maxZoom:20,attributionControl:false,dragRotate:false,pitchWithRotate:false
+          });
           map.touchZoomRotate.disableRotation();
           map.addControl(new window.maplibregl.NavigationControl({showCompass:false}),'top-right');
-          map.getCanvas().setAttribute('aria-label','Gate map. Use arrow keys to move and plus or minus to zoom.');
-          map.getCanvas().setAttribute('aria-describedby','map-instructions');
-          // The first rendered frame after style initialization makes the
-          // controls usable. Tile requests can continue independently.
+          map.getCanvas().setAttribute('aria-label','Location map. Use arrow keys to move and plus or minus to zoom.');
+          // A rendered style makes the controls usable while remaining tiles load.
           map.once('style.load',()=>map.once('render',()=>{
-            ready=true;clearTimeout(loadTimer);update();
+            ready=true;clearTimeout(loadTimer);pickup.mapAvailable();dropoff.mapAvailable();update();
           }));
-          map.on('webglcontextlost',()=>{contextLost=true;update();});
-          map.on('webglcontextrestored',()=>{contextLost=false;update();});
+          map.on('webglcontextlost',fail);
           loadTimer=setTimeout(fail,12000);
-          map.on('dragstart',event=>{
-            if(!positioning&&panel.open&&event.originalEvent)selectedEntrance=true;
-          });
           map.on('movestart',event=>{
-            // MapLibre also emits movement events on resize. Resizing the sheet
-            // does not change the selected gate or restart its loading state.
-            if(positioning||!panel.open||!active||(!event.originalEvent&&!event.gateSelection))return;
-            selectedEntrance||=!!event.gateSelection||Boolean(event.originalEvent?.key?.startsWith('Arrow'));
-            movementActive=true;if(!active.mapStart())active.invalidate();update();
-          });
-          map.on('moveend',()=>{
-            if(positioning||!panel.open||!active)return;
-            const center=map.getCenter(),zoom=map.getZoom();
-            const changed=!lastView||Math.abs(center.lat-lastView.lat)>1e-8||Math.abs(center.lng-lastView.lng)>1e-8||Math.abs(zoom-lastView.zoom)>1e-7;
-            lastView={...center,zoom};
-            if(!changed&&!movementActive)return;
-            movementActive=false;
-            const eligible=!active.mapStart()||selectedEntrance;
-            selectedEntrance=false;
-            if(eligible){active.invalidate();active.setCandidate(center.lat,center.lng,'Map pin');}
+            if(positioning||!active||(!event.originalEvent&&!event.locationSelection))return;
+            active.moving=true;
             update();
           });
-          // Tapping and keyboard controls provide alternatives to dragging.
-          map.on('click',event=>map.jumpTo({center:[event.lngLat.lng,event.lngLat.lat]},{gateSelection:true}));
+          map.on('moveend',()=>{
+            if(positioning||!active)return;
+            const point=mapPoint();
+            if(!active.center||Math.abs(point.latitude-active.center.latitude)>1e-8||Math.abs(point.longitude-active.center.longitude)>1e-8)active.moved=true;
+            active.center=point;
+            active.moving=false;
+            update();
+          });
+          map.on('click',event=>map.jumpTo({center:[event.lngLat.lng,event.lngLat.lat]},{locationSelection:true}));
         }
-        position();if(document.activeElement===closeButton)map.getCanvas().focus({preventScroll:true});
+        position();
+        if(document.activeElement===closeButton)map.getCanvas().focus({preventScroll:true});
       }catch{if(thisOpen===openVersion)fail();}
     }
     // MapLibre can retain an errored tile for the current view. Retry visible
-    // sources on reconnection while preserving the view and gate selection.
+    // sources on reconnection while preserving the view and location selection.
     window.addEventListener('online',()=>{
-      if(failed&&panel.open){open(active);return;}
       if(!ready||!map)return;
       for(const source of Object.keys(map.getStyle().sources))map.refreshTiles(source);
     });
@@ -378,17 +414,27 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       const bounds=panel.getBoundingClientRect();
       if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)close();
     });
-    fallback.addEventListener('click',()=>{
-      const control=active;
-      const down=failed||contextLost;
-      close(false);
-      if(down)control?.mapUnavailable();
-      if(control?.canReviewInline())control.focus();else control?.openGoogle();
-    });
     panel.addEventListener('cancel',event=>{event.preventDefault();close();});
     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
-    confirm.addEventListener('click',()=>{if(!confirm.disabled&&active){active.confirm();close();}});
-    return {open,userIntent:()=>++intentVersion,hasIntent:intent=>intent===intentVersion,closeFor:control=>{if(active===control)close(false,false);},closeHidden:()=>{if(active&&active.slot.closest('[hidden]'))close(false);}};
+    confirm.addEventListener('click',()=>{
+      if(confirm.disabled||!active)return;
+      const {control,initial,moved}=active;
+      const point=mapPoint();
+      if(!point||!inServiceArea(point.latitude,point.longitude))return;
+      control.commit({...point,source:moved||!initial?mapPinSource:initial.source});
+      close(false);
+      control.focusCard();
+    });
+    return {
+      open,
+      userIntent(control){
+        (control===pickup?dropoff:pickup).cancelPending();
+        return ++intentVersion;
+      },
+      hasIntent:intent=>intent===intentVersion,
+      closeFor:control=>{if(active?.control===control)close(false);},
+      closeHidden:()=>{if(active?.control.panel.closest('[hidden]'))close(false);}
+    };
   })();
   function displayTransport(){
     const pickupOn=pickupRequested.checked,dropoffOn=dropoffRequested.checked;
@@ -580,11 +626,11 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     const primary=choice==='dropoff'?dropoff:pickup;
     if(needsTransport&&!primary.point()){
       primary.focus();
-      throw new Error('Set and confirm the '+(choice==='dropoff'?'drop-off':'pickup')+' gate.');
+      throw new Error('Set and confirm the '+(choice==='dropoff'?'drop-off':'pickup')+' location.');
     }
     if(choice==='both'&&!sameDropoff.checked&&!dropoff.point()){
       dropoff.focus();
-      throw new Error('Set and confirm the drop-off gate.');
+      throw new Error('Set and confirm the drop-off location.');
     }
     const details={
       ownerAddress:field(data,'ownerAddress'),
@@ -684,9 +730,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
   function transportLabel(){
     const choice=transportChoice();
     if(choice==='none')return noTransport.checked?'None':'';
-    const gate=control=>control.point()?'gate confirmed':control.candidate()?'gate to confirm':'gate not set';
+    const gate=control=>control.point()?'location confirmed':control.candidate()?'location to confirm':'location not set';
     if(choice==='both'){
-      return sameDropoff.checked?'Pickup and drop-off, same gate · '+gate(pickup)
+      return sameDropoff.checked?'Pickup and drop-off, same place · '+gate(pickup)
         :'Pickup · '+gate(pickup)+', drop-off · '+gate(dropoff);
     }
     return choice==='pickup'?'Pickup · '+gate(pickup):'Drop-off · '+gate(dropoff);
@@ -792,9 +838,9 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       const errors={};
       if(!pickupRequested.checked&&!dropoffRequested.checked&&!noTransport.checked)
         errors.transport='Choose pickup, drop-off, both, or no transport.';
-      if(pickupRequested.checked&&!pickup.point())errors.pickupLink='Set and confirm the pickup gate.';
+      if(pickupRequested.checked&&!pickup.point())errors.pickupLink='Set and confirm the pickup location.';
       if(dropoffRequested.checked&&!(pickupRequested.checked&&sameDropoff.checked)&&!dropoff.point())
-        errors.dropoffLink='Set and confirm the drop-off gate.';
+        errors.dropoffLink='Set and confirm the drop-off location.';
       return errors;
     },
     data=>dogAnswers(data,Object.fromEntries(traitNames.map(name=>['trait_'+name,'Choose yes or no.']))),
@@ -1142,120 +1188,6 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
     retrySecurity.disabled=false;
   }
 
-  // Address and landmark search (Google Places UI Kit). Off unless the config
-  // carries a browser key. Google renders the field, suggestions and the place
-  // card with their attribution; a chosen place only opens our map near it.
-  // Nothing from Google is stored or sent with the booking.
-  const placeSearch=(function(){
-    const RESTRICT={north:SERVICE_BOUNDS[1][1],south:SERVICE_BOUNDS[0][1],east:SERVICE_BOUNDS[1][0],west:SERVICE_BOUNDS[0][0]};
-    let started=false,failed=false;
-    const gates=[[pickup,''],[dropoff,'dropoff-']].map(([control,pre])=>{
-      const box=document.getElementById(pre+'place-search');
-      return {control,pre,box,or:document.getElementById(pre+'place-or'),methods:box.parentNode.querySelector('.methods'),
-        slot:document.getElementById(pre+'place-search-slot'),card:document.getElementById(pre+'place-card'),
-        cardSlot:document.getElementById(pre+'place-card-slot'),hint:document.getElementById(pre+'place-hint'),
-        again:document.getElementById(pre+'place-again'),cancelDetails:null,lib:null};
-    });
-    function fallback(say){
-      if(failed)return;failed=true;
-      for(const g of gates){
-        const restoreFocus=g.box.contains(document.activeElement);
-        const wasPending=!!g.cancelDetails;
-        resetCard(g);
-        g.box.hidden=true;g.or.hidden=true;g.methods.classList.remove('alt');
-        if(say&&(wasPending||!g.control.candidate()&&!g.control.point()&&!g.control.mapStart()))
-          g.control.say(gateMessages.searchDown);
-        if(restoreFocus)g.control.choose.focus();
-      }
-    }
-    function loadMaps(key){
-      if(window.google?.maps?.importLibrary)return Promise.resolve();
-      return new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('places timeout')),10000);
-        window.__apexPlacesReady=()=>{clearTimeout(timer);resolve();};
-        window.gm_authFailure=()=>{clearTimeout(timer);fallback(true);reject(new Error('places auth'));};
-        const script=document.createElement('script');
-        script.async=true;
-        script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&libraries=places&region=PK&callback=__apexPlacesReady';
-        script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('places unavailable'));};
-        document.head.append(script);
-      });
-    }
-    function resetCard(g){
-      g.cancelDetails?.();g.cancelDetails=null;g.card.hidden=true;g.card.classList.remove('bad');g.cardSlot.replaceChildren();g.hint.hidden=false;
-    }
-    function mount(g){
-      const field=new g.lib.BasicPlaceAutocompleteElement({includedRegionCodes:['pk'],locationRestriction:RESTRICT});
-      field.setAttribute('aria-labelledby',g.pre+'place-search-label');
-      field.addEventListener('gmp-select',event=>{if(field.parentNode===g.slot&&!failed)select(g,event);});
-      field.addEventListener('input',()=>g.control.onCancelSearch?.());
-      field.addEventListener('gmp-error',()=>{if(field.parentNode===g.slot)fallback(true);});
-      g.slot.replaceChildren(field);
-      return field;
-    }
-    function select(g,event){
-      const id=event?.place?.id||event?.placePrediction?.toPlace?.()?.id;
-      if(!id)return;
-      resetCard(g);
-      const {intent,isCurrent}=g.control.beginSearch();
-      const details=document.createElement('gmp-place-details-compact');
-      details.setAttribute('orientation','horizontal');
-      const request=document.createElement('gmp-place-details-place-request');
-      request.setAttribute('place',id);
-      details.append(request,document.createElement('gmp-place-standard-content'));
-      const lifecycle=new AbortController();
-      function stop(){clearTimeout(timer);lifecycle.abort();}
-      function finish(){
-        const current=isCurrent();
-        stop();g.cancelDetails=null;
-        if(!current){resetCard(g);g.control.say('');}
-        return current;
-      }
-      function fail(){
-        if(finish())g.control.say(gateMessages.searchFail,'err');
-      }
-      const timer=setTimeout(fail,10000);
-      g.cancelDetails=stop;
-      details.addEventListener('gmp-error',fail,{signal:lifecycle.signal});
-      details.addEventListener('gmp-load',()=>{
-        if(!finish())return;
-        const location=details.place?.location;
-        const latitude=typeof location?.lat==='function'?location.lat():location?.lat;
-        const longitude=typeof location?.lng==='function'?location.lng():location?.lng;
-        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){g.control.say(gateMessages.searchFail,'err');return;}
-        if(!inServiceArea(latitude,longitude)){g.card.classList.add('bad');g.control.say(gateMessages.searchOut,'err');return;}
-        g.control.openNear(latitude,longitude,intent);
-      },{signal:lifecycle.signal});
-      g.cardSlot.append(details);g.card.hidden=false;g.hint.hidden=true;
-    }
-    async function start(key){
-      if(started||typeof key!=='string'||!key.trim())return;
-      started=true;
-      try{
-        await loadMaps(key.trim());
-        const lib=await window.google.maps.importLibrary('places');
-        if(!lib?.BasicPlaceAutocompleteElement)throw new Error('places unavailable');
-        if(failed)return;
-        for(const g of gates){
-          g.lib=lib;mount(g);
-          g.again.addEventListener('click',()=>{resetCard(g);g.control.say('');mount(g).focus?.();});
-          g.control.onReset=focus=>{
-            resetCard(g);
-            if(failed)return false;
-            const field=mount(g);
-            if(focus)field.focus();
-            return true;
-          };
-          g.control.onCancelSearch=()=>{
-            if(g.cancelDetails){resetCard(g);g.control.say('');}
-          };
-          g.box.hidden=false;g.or.hidden=false;g.methods.classList.add('alt');
-        }
-      }catch{fallback(true);}
-    }
-    return {start};
-  })();
-
   async function checkBookingAvailability(){
     retrySecurity.disabled=true;
     availability.textContent='Checking online booking availability…';
@@ -1268,7 +1200,6 @@ import { mountPlaqueLighting } from '/site/v106/plaque.js';
       bookingCheckFailed('Could not check booking availability. Try again.');
       return;
     }
-    if(config?.places?.key)void placeSearch.start(config.places.key);
     if(config?.enabled===false){
       challenge=null;
       submit.disabled=true;

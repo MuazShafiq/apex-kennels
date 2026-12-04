@@ -9,7 +9,7 @@ import {resolve,sep} from 'node:path';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {handleWorkerRequest} from '../src/cloudflare-worker.ts';
-import {confirmExactPin,revealPinFallback,pastePin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact,futureBookingDate} from './gate-picker-browser-fixture.mjs';
+import {confirmExactPin,revealPinInput,pastePin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact,futureBookingDate} from './gate-picker-browser-fixture.mjs';
 
 const site='http://127.0.0.1';
 const env={
@@ -348,7 +348,7 @@ try{
   assert.equal(await first.page.locator('#same-dropoff').isChecked(),true);
   assert.equal(await first.page.locator('#dropoff-location').isVisible(),false);
   await first.page.locator('[data-next="3"]').click();
-  assert.match(await first.page.locator('[data-f="pickupLink"] .f-err').innerText(),/confirm the pickup gate/i);
+  assert.match(await first.page.locator('[data-f="pickupLink"] .f-err').innerText(),/confirm the pickup location/i);
   assert.equal(saved.length,0);
   await confirmExactPin(first.page,'33.700000, 73.080000');
   await fillBookingCareAndContact(first.page,'dog2-');
@@ -442,7 +442,7 @@ try{
   await third.page.locator('#same-dropoff').uncheck();
   assert.equal(await third.page.locator('#dropoff-location').isVisible(),true);
   await third.page.locator('[data-next="3"]').click();
-  assert.match(await third.page.locator('[data-f="dropoffLink"] .f-err').innerText(),/confirm the drop-off gate/i);
+  assert.match(await third.page.locator('[data-f="dropoffLink"] .f-err').innerText(),/confirm the drop-off location/i);
   assert.equal(saved.length,2);
   await confirmExactPin(third.page,'33.580000, 73.020000','dropoff-');
   await submitRequest(third.page);
@@ -475,6 +475,12 @@ try{
   assert.equal(await fifth.page.locator('#pickup-location').isVisible(),false);
   assert.equal(await fifth.page.locator('#dropoff-location').isVisible(),true);
   await confirmExactPin(fifth.page,'33.580000, 73.020000','dropoff-');
+  await fifth.page.locator('#transport-none').check();
+  assert.equal(await fifth.page.locator('#pickup-location').isVisible(),false);
+  assert.equal(await fifth.page.locator('#dropoff-location').isVisible(),false);
+  assert.equal(await fifth.page.locator('#dropoff-reuse').isVisible(),false);
+  await fifth.page.locator('#transport-dropoff').check();
+  assert.equal(await fifth.page.locator('#dropoff-gate-state').innerText(),'Confirmed');
   await submitRequest(fifth.page);
   await fifth.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(saved.length,5);
@@ -494,27 +500,42 @@ try{
   await sixth.page.close();
 
   assert.equal(challengeChecks,5);
-  // The map centre is only a candidate until explicit confirmation. Moving
-  // it after reopening invalidates the saved pin before another submission.
+  // Adjustment and replacement are drafts until explicit confirmation.
   const mapped=await newPage();
   await mapped.page.locator('#transport-pickup').check();
   await mapped.page.locator('#choose-map').click();
   await mapped.page.locator('#map-confirm').waitFor({state:'visible'});
   await waitForBrowser(mapped.page,()=>window.__syntheticMaps?.length>0);
   await mapped.page.evaluate(()=>window.__syntheticMaps.at(-1).panTo([73.081,33.701]));
-  assert.equal(await mapped.page.locator('#map-confirm').isDisabled(),true,'City-scale map is not an exact gate');
-  assert.equal(await mapped.page.locator('#confirm-gate').isVisible(),false,'Map precision must not be bypassable with fallback confirmation');
+  assert.equal(await mapped.page.locator('#map-confirm').isDisabled(),true,'City-scale map cannot confirm a location');
+  assert.equal(await mapped.page.locator('#confirm-gate').isVisible(),false,'Zoom requirement must not be bypassable with the fallback');
+  await moveSyntheticMap(mapped.page,31.5,74.3);
+  assert.equal(await mapped.page.locator('#map-confirm').isDisabled(),true,'Outside-area map cannot confirm');
+  assert.match(await mapped.page.locator('#map-status').innerText(),/Outside Islamabad and Rawalpindi/);
   await moveSyntheticMap(mapped.page,33.701,73.081);
   await mapped.page.locator('#map-confirm').click();
-  await mapped.page.locator('#selected-location-link').waitFor({state:'visible'});
-  await mapped.page.locator('#change-gate').click();
-  await mapped.page.locator('#choose-map').click();
+  await mapped.page.locator('#gate-card.ok').waitFor({state:'visible'});
+  await mapped.page.locator('#adjust-pin').click();
+  await waitForBrowser(mapped.page,()=>window.__syntheticMaps.at(-1).getZoom()===17);
+  assert.deepEqual(await mapped.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.701,lng:73.081});
   await moveSyntheticMap(mapped.page,33.702,73.082);
   await mapped.page.locator('#map-close').click();
-  await mapped.page.locator('[data-next="3"]').click();
-  assert.equal(saved.length,5,'An unconfirmed moved map must never reach persistence');
-  assert.match(await mapped.page.locator('[data-f="pickupLink"] .f-err').innerText(),/confirm the pickup gate/i);
+  assert.match(await mapped.page.locator('#gate-coordinates').innerText(),/33\.70100, 73\.08100/);
+  await mapped.page.locator('#change-gate').click();
+  assert.match(await mapped.page.locator('#pickup-location [data-keep]').innerText(),/33\.70100, 73\.08100/);
   await mapped.page.locator('#choose-map').click();
+  await waitForBrowser(mapped.page,()=>window.__syntheticMaps.at(-1).getZoom()===11.5);
+  await moveSyntheticMap(mapped.page,33.702,73.082);
+  await mapped.page.locator('#map-close').click();
+  assert.equal(await mapped.page.locator('#gate-state').innerText(),'Confirmed');
+  assert.match(await mapped.page.locator('#pickup-location [data-keep]').innerText(),/33\.70100, 73\.08100/);
+  await mapped.page.locator('[data-next="3"]').click();
+  assert(await mapped.page.locator('#booking-step-4').isVisible(),'Retained location must still pass validation');
+  await mapped.page.locator('[data-step-h="3"]').click();
+  await mapped.page.locator('#pickup-location [data-keep-btn]').click();
+  assert.match(await mapped.page.locator('#gate-coordinates').innerText(),/33\.70100, 73\.08100/);
+  await mapped.page.locator('#adjust-pin').click();
+  await moveSyntheticMap(mapped.page,33.702,73.082);
   await mapped.page.locator('#map-confirm').click();
   await mapped.page.locator('#transport-dropoff').check();
   await mapped.page.locator('#same-dropoff').uncheck();
@@ -529,150 +550,61 @@ try{
   assert.deepEqual(mapped.errors,[]);
   await mapped.page.close();
 
-  // Exact Google coordinates are valid candidates; viewport centres and
-  // ambiguous shared links never become a substitute for an exact gate.
-  const fallback=await newPage();
-  await fallback.page.locator('#transport-pickup').check();
-  await revealPinFallback(fallback.page);
-  const pinField=fallback.page.locator('#maps-link');
-  await pinField.pressSequentially('33.7,73');
-  await fallback.page.waitForTimeout(550);
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Pausing while typing numeric coordinates must not open the map');
+  // Typed or pasted pins and GPS open at street level in the same picker.
+  // Ambiguous links, out-of-area pins and denied GPS leave the saved pin intact.
+  const links=await newPage();
+  await links.page.locator('#transport-pickup').check();
+  await revealPinInput(links.page);
+  const pinField=links.page.locator('#maps-link');
+  await pinField.pressSequentially('33.7,73.08');
+  assert.equal(await links.page.locator('#gate-picker').isVisible(),false,'Typing must not open the map on a partial coordinate');
   assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Typing must keep field focus');
-  await pinField.pressSequentially('.08');
-  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
-  assert.match(await fallback.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
-  assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Inline pin review must keep field focus');
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'A valid typed pin can be reviewed before Done or blur');
   await pinField.press('Enter');
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Enter must not open a second confirmation path');
-  await pinField.fill('33.71,73.09');
-  await pinField.press('Tab');
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false,'Leaving the field must not trap keyboard focus in the map');
-  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
+  const mapConfirm=links.page.locator('#map-confirm');
+  await links.page.locator('#map-status').filter({hasText:'From your coordinates'}).waitFor();
+  assert.equal(await links.page.locator('#confirm-gate').isVisible(),false,'The map should be the only confirmation while available');
+  assert.deepEqual(await links.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.7,lng:73.08});
+  await links.page.locator('#map-close').click();
+  assert.equal(await links.page.locator('#gate-state').innerText(),'Not set');
+  assert.equal(await pinField.evaluate(input=>input===document.activeElement),true,'Closing the map restores paste field focus');
+  await links.page.locator('[data-next="3"]').click();
+  assert.match(await links.page.locator('[data-f="pickupLink"] .f-err').innerText(),/confirm the pickup location/i);
   await pastePin(pinField,'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
-  await fallback.page.locator('#confirm-gate').waitFor({state:'visible'});
-  await fallback.page.locator('[data-next="3"]').click();
-  assert.equal(saved.length,6,'Exact pasted pin still requires explicit gate confirmation');
-  await fallback.page.locator('#confirm-gate').click();
-  await fallback.page.locator('#change-gate').click();
-  await pastePin(pinField,'https://www.google.com/maps/@33.7,73.08,16z');
-  await waitForBrowser(fallback.page,()=>/exact gate pin/.test(document.querySelector('#coordinate-status').textContent));
-  assert.equal(await fallback.page.locator('#selected-location-link').isVisible(),false);
-  assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),false);
-  await fallback.page.locator('[data-next="3"]').click();
-  assert.equal(saved.length,6);
+  await links.page.locator('#map-status').filter({hasText:'From your Maps link'}).waitFor();
+  await mapConfirm.click();
+  assert.equal(await links.page.locator('#gate-source').textContent(),'From your Maps link');
+  await links.page.locator('#change-gate').click();
+  await revealPinInput(links.page);
+  for(const link of [
+    'https://www.google.com/maps/@33.7,73.08,16z',
+    'https://www.google.com/maps/place/Named+landmark/@33.7,73.08,16z'
+  ]){
+    await pastePin(pinField,link);
+    await links.page.locator('#coordinate-status').filter({hasText:'no exact pin'}).waitFor();
+    assert.equal(await links.page.locator('#gate-picker').isVisible(),false);
+    assert.equal(await links.page.locator('#confirm-gate').isVisible(),false);
+  }
   await pastePin(pinField,'31.5, 74.3');
-  await waitForBrowser(fallback.page,()=>/Islamabad|Rawalpindi|service area/.test(document.querySelector('#coordinate-status').textContent));
-  assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),false);
-  await fallback.page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}}));
-  await fallback.page.locator('#locate').click();
-  assert.match(await fallback.page.locator('#coordinate-status').innerText(),/location access is off/i);
-  await pastePin(pinField,'33.7, 73.08');
-  assert.equal(await fallback.page.locator('#confirm-gate').isVisible(),true,'Paste uses the same immediate inline review as typing');
-  assert.equal(await fallback.page.locator('#gate-picker').isVisible(),false);
-  await fallback.page.locator('#confirm-gate').click();
-  await submitRequest(fallback.page);
-  await fallback.page.locator('#complete').waitFor({state:'visible'});
+  await links.page.locator('#coordinate-status').filter({hasText:'outside Islamabad and Rawalpindi'}).waitFor();
+  assert.equal(await links.page.locator('#gate-state').innerText(),'Confirmed');
+  assert.equal(await links.page.locator('#confirm-gate').isVisible(),false);
+  await links.page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}}));
+  await links.page.locator('#locate').click();
+  assert.match(await links.page.locator('#coordinate-status').innerText(),/location is off/i);
+  assert.match(await links.page.locator('#pickup-location [data-keep]').innerText(),/33\.70000, 73\.08000/);
+  await links.page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok){
+    ok({coords:{latitude:33.72,longitude:73.04,accuracy:18.4}});
+  }}}));
+  await links.page.locator('#locate').click();
+  await links.page.locator('#map-status').filter({hasText:'Your location · within about 18 m'}).waitFor();
+  await mapConfirm.click();
+  assert.match(await links.page.locator('#gate-coordinates').innerText(),/33\.72000, 73\.04000/);
+  await submitRequest(links.page);
+  await links.page.locator('#complete').waitFor({state:'visible'});
   assert.equal(saved.length,7);
-  assert.deepEqual(fallback.errors,[]);
-  await fallback.page.close();
-
-  const named=await newPage();
-  await named.page.route('**/api/book/location',route=>route.fulfill({json:{mapStart:{latitude:33.73,longitude:73.037}}}));
-  await named.page.locator('#transport-pickup').check();
-  await pastePin(named.page.locator('#maps-link'),'https://maps.app.goo.gl/mqtzzfiXLo3M4BBt5?g_st=ac');
-  await named.page.locator('#map-status').filter({hasText:'near the shared place'}).waitFor();
-  assert.deepEqual(await named.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.73,lng:73.037});
-  assert.equal(await named.page.locator('#map-confirm').isDisabled(),true);
-  await named.page.locator('#map-canvas canvas').press('+');
-  assert.equal(await named.page.locator('#map-confirm').isDisabled(),true,'Zoom alone must not select a named place');
-  await named.page.evaluate(()=>window.__syntheticMaps.at(-1).emit('click',{lngLat:{lng:73.038,lat:33.731}}));
-  await named.page.locator('#map-confirm').click();
-  assert.equal(await named.page.locator('#gate-confirmed').isVisible(),true);
-  assert.match(await named.page.locator('#gate-coordinates').innerText(),/33\.73100, 73\.03800/);
-  assert.deepEqual(named.errors,[]);
-  await named.page.close();
-
-  // Address search (Places UI Kit) behind its own switch. Google is stubbed:
-  // no key, request or Google data leaves CI. A chosen place only opens our
-  // map near it; the customer must still tap and confirm the exact gate.
-  env.APEX_PLACES_SEARCH_ENABLED='true';env.GOOGLE_MAPS_BROWSER_KEY='AIzaSyntheticBrowserKeyForCiOnly0000';
-  const placesStub=`
-    const PLACES={'synthetic-f7':[33.7206,73.056],'synthetic-murree':[33.907,73.3943]};
-    window.__placesStubOptions=[];window.__releaseSlowPlace=null;
-    class Field extends HTMLElement{constructor(o){super();window.__placesStubOptions.push(o||{});}connectedCallback(){if(!this.firstChild){const i=document.createElement('input');i.setAttribute('aria-label','Search');this.append(i);}}focus(){this.querySelector('input')?.focus();}}
-    class Compact extends HTMLElement{connectedCallback(){const id=this.querySelector('gmp-place-details-place-request')?.getAttribute('place');
-      const finish=()=>{const p=PLACES[id==='slow'?'synthetic-f7':id];if(!p){this.dispatchEvent(new Event('gmp-error'));return;}
-        this.place={location:{lat:()=>p[0],lng:()=>p[1]}};this.textContent='Synthetic place · Google Maps';this.dispatchEvent(new Event('gmp-load'));};
-      if(id==='slow')window.__releaseSlowPlace=finish;else setTimeout(finish,20);}}
-    customElements.define('gmp-basic-place-autocomplete',Field);customElements.define('gmp-place-details-compact',Compact);
-    customElements.define('gmp-place-details-place-request',class extends HTMLElement{});customElements.define('gmp-place-standard-content',class extends HTMLElement{});
-    window.google={maps:{importLibrary:async name=>{if(name!=='places')throw Error('wrong library');return {BasicPlaceAutocompleteElement:Field};}}};
-    setTimeout(()=>window.__apexPlacesReady(),0);`;
-  const searched=await newPage({atTransport:false});
-  const scriptUrls=[];
-  searched.page.on('request',r=>{if(r.url().startsWith('https://maps.googleapis.com/'))scriptUrls.push(r.url());});
-  await searched.page.route('https://maps.googleapis.com/**',route=>route.fulfill({contentType:'application/javascript',body:placesStub}));
-  await searched.page.reload({waitUntil:'domcontentloaded'});
-  await waitForBrowser(searched.page,()=>document.querySelector('#submit')?.disabled===false);
-  await fillBookingThroughDog(searched.page);
-  await searched.page.locator('#transport-pickup').check();
-  await searched.page.locator('#place-search').waitFor({state:'visible'});
-  assert.equal(await searched.page.locator('#place-or').isVisible(),true);
-  assert.equal(await searched.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),true);
-  assert.equal(scriptUrls.length,1);
-  assert.match(scriptUrls[0],/libraries=places/);
-  const options=await searched.page.evaluate(()=>window.__placesStubOptions[0]);
-  assert.deepEqual(options.includedRegionCodes,['pk']);
-  assert.deepEqual(options.locationRestriction,{north:33.84,south:33.43,east:73.3,west:72.81});
-  const pick=id=>searched.page.evaluate(id=>{const f=document.querySelector('#place-search-slot gmp-basic-place-autocomplete');
-    const e=new Event('gmp-select');e.place={id};f.dispatchEvent(e);},id);
-  await pick('synthetic-murree');
-  await searched.page.locator('#coordinate-status').filter({hasText:'outside Islamabad and Rawalpindi'}).waitFor();
-  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
-  assert.equal(await searched.page.locator('#place-card').evaluate(el=>el.classList.contains('bad')),true);
-  await searched.page.locator('#place-again').click();
-  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
-  await pick('slow');
-  await searched.page.locator('#maps-link').fill('33.70000, 73.08000');
-  await searched.page.locator('#confirm-gate').click();
-  await searched.page.evaluate(()=>window.__releaseSlowPlace());
-  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
-  assert.equal(await searched.page.locator('#gate-confirmed').isVisible(),true);
-  assert.match(await searched.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
-  await searched.page.locator('#change-gate').click();
-  await pick('slow');
-  await searched.page.locator('#transport-none').check();
-  await searched.page.evaluate(()=>window.__releaseSlowPlace());
-  await searched.page.locator('#transport-pickup').check();
-  assert.equal(await searched.page.locator('#gate-picker').isVisible(),false);
-  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
-  await pick('synthetic-f7');
-  await searched.page.locator('#map-status').filter({hasText:'near the place you chose'}).waitFor();
-  assert.deepEqual(await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).getCenter()),{lat:33.7206,lng:73.056});
-  assert.equal(await searched.page.locator('#map-confirm').isDisabled(),true,'A searched place must never confirm itself');
-  await searched.page.evaluate(()=>window.__syntheticMaps.at(-1).emit('click',{lngLat:{lng:73.0567,lat:33.7211}}));
-  await searched.page.locator('#map-confirm').click();
-  assert.equal(await searched.page.locator('#gate-confirmed').isVisible(),true);
-  assert.match(await searched.page.locator('#gate-coordinates').innerText(),/33\.72110, 73\.05670/);
-  await searched.page.locator('#change-gate').click();
-  assert.equal(await searched.page.locator('#place-card').isVisible(),false);
-  assert.deepEqual(searched.errors,[]);
-  await searched.page.close();
-  // Google failing to load restores the existing methods with one line of guidance.
-  const noGoogle=await newPage({atTransport:false});
-  await noGoogle.page.route('https://maps.googleapis.com/**',route=>route.abort());
-  await noGoogle.page.reload({waitUntil:'domcontentloaded'});
-  await waitForBrowser(noGoogle.page,()=>document.querySelector('#submit')?.disabled===false);
-  await fillBookingThroughDog(noGoogle.page);
-  await noGoogle.page.locator('#transport-pickup').check();
-  await noGoogle.page.locator('#coordinate-status').filter({hasText:'Address search isn’t available'}).waitFor();
-  assert.equal(await noGoogle.page.locator('#place-search').isVisible(),false);
-  assert.equal(await noGoogle.page.locator('#choose-map').evaluate(el=>el.closest('.methods').classList.contains('alt')),false);
-  await noGoogle.page.close();
-  delete env.APEX_PLACES_SEARCH_ENABLED;delete env.GOOGLE_MAPS_BROWSER_KEY;
-  console.log('Places search (stubbed Google): primary search, PK and service-area restriction, out-of-area guard, map opens near the place, gate still pinned and confirmed by the customer, fallback when Google fails.');
+  assert.deepEqual(saved[6].transportLocation,{latitude:33.72,longitude:73.04,service:'pickup',customerConfirmed:true});
+  assert.deepEqual(links.errors,[]);
+  await links.page.close();
 
   // Delayed device/provider results cannot reopen a hidden service's map or
   // restore its gate after the customer changes the transport choice.
@@ -686,7 +618,7 @@ try{
   await delayed.page.evaluate(()=>window.__completeSyntheticGps());
   await delayed.page.waitForTimeout(100);
   assert.equal(await delayed.page.locator('#gate-picker').isVisible(),false,'Late GPS reopened hidden pickup');
-  assert.equal(await delayed.page.locator('#selected-location-link').isVisible(),false);
+  assert.equal(await delayed.page.locator('#gate-card.ok').isVisible(),false);
   let releaseLink,linkStarted;
   const linkRequest=new Promise(resolve=>{linkStarted=resolve;});
   await delayed.page.route('**/api/book/location',async route=>{
@@ -696,48 +628,58 @@ try{
   await delayed.page.locator('#transport-pickup').check();
   await delayed.page.locator('#transport-dropoff').check();
   await delayed.page.locator('#same-dropoff').uncheck();
-  await revealPinFallback(delayed.page,'dropoff-');
+  await revealPinInput(delayed.page,'dropoff-');
   await pastePin(delayed.page.locator('#dropoff-maps-link'),'https://maps.app.goo.gl/synthetic-held-response');
   await linkRequest;
   await delayed.page.locator('#same-dropoff').check();
   releaseLink();
   await delayed.page.waitForTimeout(100);
   assert.equal(await delayed.page.locator('#gate-picker').isVisible(),false,'Late resolver reopened reused drop-off');
-  assert.equal(await delayed.page.locator('#dropoff-selected-location-link').isVisible(),false);
+  assert.equal(await delayed.page.locator('#dropoff-gate-card.ok').isVisible(),false);
   await delayed.page.locator('#same-dropoff').uncheck();
   await delayed.page.locator('#locate').click();
   await delayed.page.locator('#dropoff-choose-map').click();
-  assert.match(await delayed.page.locator('#gate-picker-title').innerText(),/drop-off/);
+  assert.match(await delayed.page.locator('#gate-picker-title').innerText(),/drop-off/i);
   await delayed.page.evaluate(()=>window.__completeSyntheticGps());
   await delayed.page.waitForTimeout(100);
-  assert.match(await delayed.page.locator('#gate-picker-title').innerText(),/drop-off/,'Late pickup GPS stole the active drop-off map');
+  assert.match(await delayed.page.locator('#gate-picker-title').innerText(),/drop-off/i,'Late pickup GPS stole the active drop-off map');
   await delayed.page.locator('#map-close').click();
   assert.deepEqual(delayed.errors,[]);
   await delayed.page.close();
 
-  // Map loading failure leaves an independently usable exact-pin path.
+  // Map failures expose an explicit fallback for an exact external pin.
   const failed=await newPage({map:'failed'});
   await failed.page.route('**/*maplibre*.js',route=>route.abort());
   await failed.page.locator('#transport-pickup').check();
   await failed.page.locator('#choose-map').click();
-  await failed.page.locator('#map-status').filter({hasText:'The map is unavailable'}).waitFor();
-  assert.equal(await failed.page.locator('#map-confirm').isDisabled(),true);
-  await failed.page.locator('#map-fallback').click();
-  const failedPin=failed.page.locator('#maps-link');
-  await failedPin.pressSequentially('33.7, 73.08');
-  await failed.page.locator('#confirm-gate').waitFor({state:'visible'});
+  await failed.page.locator('#coordinate-status').filter({hasText:'Use your location or paste a Maps link'}).waitFor();
   assert.equal(await failed.page.locator('#gate-picker').isVisible(),false);
-  await failed.page.locator('#confirm-gate').click();
-  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
-  await pastePin(failedPin,'33.71, 73.09');
-  await failed.page.locator('#choose-map').click();
-  await failed.page.locator('#map-status').filter({hasText:'still review your coordinates'}).waitFor();
-  await failed.page.getByRole('button',{name:'Review this pin without the map'}).click();
+  assert.equal(await failed.page.locator('#confirm-gate').isVisible(),false);
+  await revealPinInput(failed.page);
+  const failedPin=failed.page.locator('#maps-link');
   const inlineConfirm=failed.page.locator('#confirm-gate');
+  await failedPin.pressSequentially('33.7, 73.08');
+  await failedPin.press('Enter');
+  await inlineConfirm.waitFor({state:'visible'});
   assert.equal(await inlineConfirm.evaluate(button=>button===document.activeElement),true);
-  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),false,'The fallback must never confirm a new pin itself');
+  assert.equal(await failed.page.locator('#gate-state').innerText(),'To confirm');
   await inlineConfirm.click();
-  assert.equal(await failed.page.locator('#gate-confirmed').isVisible(),true);
+  assert.equal(await failed.page.locator('#gate-state').innerText(),'Confirmed');
+  assert.equal(await failed.page.locator('#adjust-pin').isVisible(),false);
+  await failed.page.locator('#change-gate').click();
+  await revealPinInput(failed.page);
+  await pastePin(failedPin,'33.71, 73.09');
+  await inlineConfirm.waitFor({state:'visible'});
+  assert.equal(await failed.page.locator('#gate-state').innerText(),'Confirmed','Fallback must preserve the current pin until confirmation');
+  assert.match(await failed.page.locator('#pickup-location [data-keep]').innerText(),/33\.70000, 73\.08000/);
+  assert.match(await failed.page.locator('#gate-coordinates').innerText(),/33\.71000, 73\.09000/);
+  await failed.page.locator('#pickup-location [data-keep-btn]').click();
+  assert.match(await failed.page.locator('#gate-coordinates').innerText(),/33\.70000, 73\.08000/);
+  await failed.page.locator('#change-gate').click();
+  await revealPinInput(failed.page);
+  await pastePin(failedPin,'33.71, 73.09');
+  await inlineConfirm.click();
+  assert.match(await failed.page.locator('#gate-coordinates').innerText(),/33\.71000, 73\.09000/);
   await failed.page.close();
 
   // Every default run loads the actual pinned MapLibre library and CSP
@@ -791,8 +733,12 @@ try{
     await actual.page.screenshot({path:'mobile-real-openfreemap-picker.png',fullPage:true});
   }
   await actual.page.locator('#map-confirm').click();
-  await actual.page.locator('#selected-location-link').waitFor({state:'visible'});
-  assert.match(await actual.page.locator('#selected-location-link').getAttribute('href'),/query=/);
+  await actual.page.locator('#gate-card.ok').waitFor({state:'visible'});
+  assert.match(await actual.page.locator('#gate-coordinates').textContent(),/^33\.\d{5}, 73\.\d{5}$/);
+  await actual.page.locator('#change-gate').click();
+  await confirmExactPin(actual.page,'33.43,72.81');
+  assert.equal(await actual.page.locator('#gate-coordinates').textContent(),'33.43000, 72.81000',
+    'The real map must preserve an exact pin on the service area boundary');
   cspViolations.push(...await actual.page.evaluate(()=>window.__cspViolations));
   assert.deepEqual(cspViolations,[],'Actual Worker CSP must allow the real map and local worker');
   assert.deepEqual(actual.errors,[]);
@@ -831,18 +777,13 @@ try{
   await outagePage.locator('#transport-pickup').check();
   await outagePage.locator('#transport-dropoff').check();
   await outagePage.locator('#same-dropoff').uncheck();
-  const googleGuide=outagePage.locator('#dropoff-google-gate');
-  await googleGuide.locator('summary').press('Enter');
-  assert.equal(await googleGuide.locator('li:visible').count(),4);
-  assert.match(await googleGuide.locator('ol').innerText(),/vehicle gate[\s\S]*Share, then Copy link[\s\S]*Come back here and paste/);
-  assert.equal(await outagePage.locator('#dropoff-open-google-maps').getAttribute('target'),'_blank');
+  await revealPinInput(outagePage,'dropoff-');
+  assert.equal(await outagePage.getByRole('link',{name:/Open Google Maps/}).last().getAttribute('target'),'_blank');
   await pastePin(outagePage.locator('#dropoff-maps-link'),'https://www.google.com/maps/place/Named+landmark');
-  await outagePage.locator('#dropoff-coordinate-status').filter({hasText:'exact gate pin'}).waitFor();
+  await outagePage.locator('#dropoff-coordinate-status').filter({hasText:'no exact pin'}).waitFor();
   assert.equal(await outagePage.locator('#gate-picker').isVisible(),false);
   await pastePin(outagePage.locator('#dropoff-maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
-  await outagePage.locator('#dropoff-confirm-gate').waitFor({state:'visible'});
-  await outagePage.locator('#dropoff-choose-map').click();
-  await outagePage.locator('#gate-picker-title').filter({hasText:'drop-off'}).waitFor();
+  await outagePage.locator('#gate-picker-title').filter({hasText:'Drop-off location'}).waitFor();
   assert.equal(await outagePage.locator('#map-loading').isVisible(),true);
   assert.equal(await outagePage.locator('#map-confirm').isDisabled(),true);
   assert.equal(await outagePage.locator('#dropoff-confirm-gate').isVisible(),false);
@@ -855,9 +796,7 @@ try{
   assert.equal(recoveredTiles,0,'Confirmation must work while all tile responses are pending');
   await outagePage.locator('#map-confirm').click();
   assert.match(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);
-  await outagePage.locator('#dropoff-change-gate').click();
-  await outagePage.locator('#dropoff-maps-link').fill('33.7, 73.08');
-  await outagePage.locator('#dropoff-choose-map').click();
+  await outagePage.locator('#dropoff-adjust-pin').click();
   assert.equal(await outagePage.locator('#map-loading').isVisible(),false);
   await outagePage.evaluate(()=>{
     window.__loadingReturned=false;
@@ -876,7 +815,7 @@ try{
   await outagePage.mouse.move(box.x+box.width/2+60,box.y+box.height/2+35,{steps:12});
   assert.equal(await outagePage.locator('#map-confirm').isDisabled(),true);
   assert.equal(await outagePage.locator('#map-loading').isVisible(),false);
-  assert.doesNotMatch(await outagePage.locator('#dropoff-coordinate-status').innerText(),/confirmed/i);
+  assert.equal(await outagePage.locator('#dropoff-gate-state').innerText(),'Confirmed');
   await outagePage.mouse.up();
   await outageCanvas.press('+');
   await waitForBrowser(outagePage,()=>!document.querySelector('#map-confirm').disabled);
@@ -944,12 +883,26 @@ try{
   await phoneMap.page.screenshot({path:'mobile-real-maplibre-phone.png',fullPage:false});
   await phoneMap.page.locator('#map-confirm').click();
   await phoneMap.page.locator('#gate-picker').waitFor({state:'hidden'});
-  assert.match(await phoneMap.page.locator('#coordinate-status').innerText(),/gate confirmed/i);
-  assert.equal(await phoneMap.page.locator('#change-gate').evaluate(el=>el===document.activeElement),true);
+  assert.match(await phoneMap.page.locator('#coordinate-status').innerText(),/location confirmed/i);
+  assert.equal(await phoneMap.page.locator('#gate-card').evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(phoneMap.errors,[]);
+  await phoneMap.page.locator('#transport-none').check();
+  assert.equal(await phoneMap.page.locator('#pickup-location').isVisible(),false);
+  assert.equal(await phoneMap.page.locator('#dropoff-location').isVisible(),false);
+  await submitRequest(phoneMap.page);
+  await phoneMap.page.locator('#complete').waitFor({state:'visible'});
+  assert.equal(saved.at(-1).details.pickupDropoffRequested,false);
+  assert.equal(saved.at(-1).transportLocation,undefined);
+  assert.equal(saved.at(-1).transportDropoffLocation,undefined);
+  await phoneMap.page.locator('#complete [data-restart]').click();
+  await fillBookingThroughDog(phoneMap.page);
+  await phoneMap.page.locator('#transport-pickup').check();
+  assert.equal(await phoneMap.page.locator('#gate-state').innerText(),'Not set');
+  assert.equal(await phoneMap.page.locator('#gate-card').isVisible(),false);
   assert.deepEqual(phoneMap.errors,[]);
   await phoneMap.page.close();
   console.log('Real mobile MapLibre remained idle for 1.2 seconds and confirmed a tapped gate; basemap data synthetic.');
-  console.log('Synthetic browser-to-Worker booking passed: explicit None, pickup only, drop-off only, Both same gate and Both different gates, map invalidation, exact-pin confirmation, service bounds, denied GPS and map-load fallback; no real writes/messages.');
+  console.log('Synthetic browser-to-Worker booking passed: explicit None, pickup only, drop-off only, Both same gate and Both different gates, map draft preservation, exact-pin confirmation, service bounds, denied GPS and map-load fallback; no real writes/messages.');
 } finally{
   await browser.close();
   await new Promise(done=>server.close(done));

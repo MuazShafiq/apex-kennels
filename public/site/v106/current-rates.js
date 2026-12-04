@@ -11,8 +11,6 @@ export function validPublicCard(card, now = Date.now()) {
 }
 export function mountCurrentRates(root, updateCounter) {
   const status = root.querySelector("[data-rate-status]");
-  let seenLive = false;
-  try { seenLive = sessionStorage.getItem("apex-current-rates-live") === "1"; } catch {}
   function display(card) {
     updateCounter(card);
     const values = card ? {
@@ -20,18 +18,19 @@ export function mountCurrentRates(root, updateCounter) {
       stdPackage: money(card.stdDaily * 30 - card.packageDiscount), cameraPackage: money(card.cameraDaily * 30 - card.packageDiscount),
       stdOriginal: money(card.stdDaily * 30), cameraOriginal: money(card.cameraDaily * 30),
       stdLabel: money(card.stdDaily) + " a day", cameraLabel: money(card.cameraDaily) + " a day",
-      savings: card.packageDiscount ? "Save " + money(card.packageDiscount) + " compared with the daily rate." : "Exactly 30 billed days; package selection is confirmed by staff.",
-      counterSavings: "30-day package estimate. Staff confirm the package before booking.",
     } : null;
     for (const node of root.querySelectorAll("[data-rate]")) {
-      node.textContent = values ? values[node.dataset.rate] : (node.matches("s") ? "" : "Ask us for current rates");
+      node.textContent = values ? values[node.dataset.rate] : (node.matches("s") ? "" : "On request");
       if (node.matches("s")) node.hidden = !card || card.packageDiscount === 0;
     }
-    status.hidden = Boolean(card);
-    status.textContent = card ? "" : "Current rates are unavailable. Contact us to confirm boarding prices.";
+    // The price slots use display type; without a card they switch to body type (home.css, [data-rates]).
+    root.dataset.rates = card ? "priced" : "unavailable";
+    if (card) status.replaceChildren();
+    else if (!status.hasChildNodes()) {
+      const contact = Object.assign(document.createElement("a"), { href: "#contact", textContent: "Contact us" });
+      status.replaceChildren("Current rates are unavailable. ", contact, " to confirm boarding prices.");
+    }
   }
-  // Avoid showing an old rate card on return visits after this browser has used live pricing.
-  if (seenLive) display(null);
   let pending = false;
   async function refresh() {
     if (pending) return;
@@ -39,10 +38,7 @@ export function mountCurrentRates(root, updateCounter) {
     try {
       const response = await fetch("/api/rate-card/current", { cache: "no-cache", credentials: "omit", signal: globalThis.AbortSignal?.timeout?.(8000) });
       const card = await response.json();
-      if (response.status === 503 && card.code === "RATES_DISABLED" && !seenLive && validBoardingPrices(card.legacy)) { display(card.legacy); return; }
       if (!response.ok || !validPublicCard(card)) throw new Error("Current card unavailable");
-      seenLive = true;
-      try { sessionStorage.setItem("apex-current-rates-live", "1"); } catch {}
       display(card);
     } catch { display(null); }
     finally { pending = false; }

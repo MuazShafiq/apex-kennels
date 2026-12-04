@@ -40,7 +40,7 @@ test('outside service area and invalid links do not produce a customer location'
   assert.equal(notExact.status,422);
   const unclear=await notExact.json() as {code:string;error:string};
   assert.equal(unclear.code,'NOT_EXACT_PIN');
-  assert.match(unclear.error,/latitude, longitude/);
+  assert.match(unclear.error,/latitude and longitude/);
   assert.match(unclear.error,/not expose an exact pin/);
   const missing=await handleWorkerRequest(post({link:exact}),{},undefined,{
     resolvePin:async()=>({ok:false,reason:'REDIRECT_UNAVAILABLE'})
@@ -81,19 +81,16 @@ test('link endpoint refuses cross-origin and unrelated fields without resolving 
 test('book page lazily loads one pinned local map and keeps private credentials off the client',()=>{
   const html=readFileSync('public/book/index.html','utf8').replace(/\s+/g,' ');
   const js=readFileSync('public/book/app.js','utf8');
-  assert.match(html,/How to copy your gate’s pin/);
+  assert.match(html,/Paste Maps link/);
   assert.match(html,/id="maps-link"/);
-  assert.match(html,/Use my current location/);
+  assert.match(html,/Use my location/);
   assert.doesNotMatch(html,/<script[^>]+(?:unpkg|maplibre|openfreemap|TomTom)/);
   assert.match(js,/maplibre-gl-5\.6\.1\.js/);
   assert.match(js,/https:\/\/tiles\.openfreemap\.org\/styles\/liberty/);
   assert.match(html,/OpenFreeMap/);
   assert.equal((html.match(/id="map-canvas"/g)||[]).length,1);
-  // The retired Geoapify autocomplete stays gone. Address search is now Google's
-  // Places UI Kit (owner decision, 2 Dec 2026): hidden until the config carries a browser key.
-  assert.doesNotMatch(html,/Geoapify/);
-  assert.match(html,/id="place-search" data-place-search hidden/);
-  assert.match(js,/BasicPlaceAutocompleteElement\(\{includedRegionCodes:\['pk'\],locationRestriction:RESTRICT\}\)/);
+  assert.doesNotMatch(html,/Geoapify|data-place-search/);
+  assert.doesNotMatch(js,/BasicPlaceAutocompleteElement|maps\.googleapis\.com/);
   assert.doesNotMatch(js,/api\/book\/search/);
   assert.doesNotMatch(js,/GEOAPIFY_API_KEY|TOMTOM_API_KEY|google\.maps\.api|api\/book\/places/);
 });
@@ -115,7 +112,7 @@ test('customer-facing booking retains service details, exact six terms and no re
     assert.match(html,new RegExp('id="'+id+'"'));
   }
   assert.match(html,/Which trips do you need\?/);
-  assert.match(html,/Drop off at the same gate/);
+  assert.match(html,/Drop off at the same place/);
   assert.doesNotMatch(html,/name="transportChoice" value="both"/);
   assert.match(js,/noTransport\.checked/);
   assert.doesNotMatch(html,/Camera cage requested\?|id="map"/);

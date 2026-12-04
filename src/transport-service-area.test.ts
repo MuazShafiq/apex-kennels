@@ -29,9 +29,8 @@ test('gate picker and exact-pin fallbacks retain the same service boundary as se
   assert.match(html,/Islamabad and Rawalpindi only/);
   assert.doesNotMatch(html,/id="place-area"|Lahore<\/option>/);
   assert.match(html,/href="https:\/\/www\.google\.com\/maps\//);
-  // Places UI Kit search is limited to the same envelope and only opens the map near a place.
-  assert.match(js,/locationRestriction:RESTRICT/);
-  assert.match(js,/if\(!inServiceArea\(latitude,longitude\)\)\{g\.card\.classList\.add\('bad'\)/);
+  assert.match(js,/if\(!inServiceArea\(latitude,longitude\)\)/);
+  assert.match(js,/confirm\.disabled=[^;]*!inBounds/);
   assert.match(js,/\[\[72\.81,33\.43\],\[73\.30,33\.84\]\]/);
   assert.doesNotMatch(js,/api\/book\/search/);
 });

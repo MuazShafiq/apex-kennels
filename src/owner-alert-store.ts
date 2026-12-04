@@ -7,8 +7,10 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]
 export type DeliveryDb=Pick<Client,'connect'|'end'|'query'>;
 export type DeliveryDbFactory=(url:string)=>DeliveryDb;
 const factory:DeliveryDbFactory=url=>new Client(url);
-export type OwnerAlert={state:DeliveryState;attempts:number;updatedAt:string;providerMessageId:string|null;errorKind:string|null};
+export type OwnerAlert={state:DeliveryState;attempts:number;updatedAt:string;providerMessageId:string|null;errorKind:string|null;dogNames?:string[];queuedAt?:string};
 export type OwnerAlertRow=OwnerAlert&{bookingId:string};
+export type OwnerAlertFilter='open'|'delivered'|'all';
+export type OwnerAlertPage={rows:OwnerAlertRow[];attentionCount:number;hasMore:boolean};
 function id(value:string):void{if(!UUID.test(value))throw new Error('Invalid booking reference');}
 function actor(value:string):void{if(!/^[^@\s]{1,80}@[^@\s]{1,160}$/.test(value))throw new Error('Invalid staff identity');}
 async function connected<T>(url:string,fn:(db:DeliveryDb)=>Promise<T>,makeDb:DeliveryDbFactory=factory):Promise<T>{
@@ -17,11 +19,17 @@ async function connected<T>(url:string,fn:(db:DeliveryDb)=>Promise<T>,makeDb:Del
 async function audit(db:DeliveryDb,bookingId:string,action:string,by:string):Promise<void>{
   await db.query('INSERT INTO public.owner_alert_audit(booking_id,action,actor) VALUES($1,$2,$3)',[bookingId,action,by]);
 }
+const alertProjection=`
+  o.booking_id AS "bookingId", o.state, o.attempts,
+  o.updated_at::text AS "updatedAt", o.created_at::text AS "queuedAt",
+  o.provider_message_id AS "providerMessageId", o.error_kind AS "errorKind",
+  ARRAY(SELECT p.name FROM public.booking_pets bp JOIN public.pets p ON p.id=bp.pet_id
+    WHERE bp.booking_id=o.booking_id ORDER BY p.name,p.id) AS "dogNames"`;
+
 export async function loadOwnerAlert(url:string,bookingId:string,makeDb:DeliveryDbFactory=factory):Promise<OwnerAlert|null>{
   id(bookingId);return connected(url,async db=>{
-    const result=await db.query('SELECT state,attempts,updated_at::text,provider_message_id,error_kind FROM public.owner_alert_outbox WHERE booking_id=$1',[bookingId]);
-    const row=result.rows[0];return row?{state:row.state,attempts:row.attempts,updatedAt:row.updated_at,
-      providerMessageId:row.provider_message_id,errorKind:row.error_kind}:null;
+    const result=await db.query<OwnerAlert>(`SELECT ${alertProjection} FROM public.owner_alert_outbox o WHERE o.booking_id=$1`,[bookingId]);
+    return result.rows[0]??null;
   },makeDb);
 }
 const APPLY_EVENTS=`UPDATE public.owner_alert_outbox o SET state=CASE
@@ -123,6 +131,25 @@ export async function sweepOwnerAlerts(url:string,config:OwnerAlertConfig,fetche
   for(const row of ids)await dispatchOwnerAlert(url,row.booking_id,config,fetcher,makeDb);
 }
 
-export async function listOwnerAlerts(url:string,makeDb:DeliveryDbFactory=factory,offset=0):Promise<OwnerAlertRow[]>{
-  return connected(url,async db=>(await db.query("SELECT booking_id,state,attempts,updated_at::text,provider_message_id,error_kind FROM public.owner_alert_outbox ORDER BY (state<>'delivered') DESC,created_at ASC LIMIT 100 OFFSET $1",[offset])).rows.map(row=>({bookingId:row.booking_id,state:row.state,attempts:row.attempts,updatedAt:row.updated_at,providerMessageId:row.provider_message_id,errorKind:row.error_kind})),makeDb);
+export async function listOwnerAlerts(url:string,makeDb:DeliveryDbFactory=factory,offset=0,filter:OwnerAlertFilter='all'):Promise<OwnerAlertPage>{
+  return connected(url,async db=>{
+    const result=await db.query<{rows:OwnerAlertRow[];attentionCount:number}>(`
+      WITH page AS (
+        SELECT o.*,
+          CASE o.state WHEN 'ambiguous' THEN 0 WHEN 'provider_accepted' THEN 1 WHEN 'failed' THEN 2
+            WHEN 'sending' THEN 3 WHEN 'queued' THEN 4 ELSE 5 END AS priority
+        FROM public.owner_alert_outbox o
+        WHERE $2='all' OR (o.state='delivered')=($2='delivered')
+        ORDER BY priority,o.created_at,o.booking_id LIMIT 101 OFFSET $1
+      )
+      SELECT coalesce((SELECT jsonb_agg(to_jsonb(selected) - 'priority' - 'sort_at' ORDER BY priority,sort_at,"bookingId")
+        FROM (SELECT ${alertProjection},o.priority,o.created_at AS sort_at FROM page o) selected), '[]'::jsonb) AS rows,
+        (SELECT count(*)::int FROM public.owner_alert_outbox WHERE state IN ('ambiguous','failed')
+           OR (state='sending' AND updated_at<now()-interval '2 minutes')
+           OR (state='provider_accepted' AND (error_kind='status_overdue' OR updated_at<now()-interval '24 hours'))
+        ) AS "attentionCount"
+    `,[offset,filter]);
+    const {rows,attentionCount}=result.rows[0];
+    return {rows:rows.slice(0,100),attentionCount,hasMore:rows.length>100};
+  },makeDb);
 }

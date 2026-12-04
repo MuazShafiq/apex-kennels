@@ -53,14 +53,8 @@ export async function ownerAlertRoute(request:Request,env:WorkerEnv,email?:strin
       const allowed=action==='retry'?['id','confirmed']:['id','confirmed','messageId','confirmedNotSent','evidence','deliveryState'];
       if([...values.keys()].some(k=>!allowed.includes(k)||values.getAll(k).length!==1)||values.get('confirmed')!=='true')return response('Explicit confirmation required',400);
     }else return response('Not found',404);
-    if(request.method==='GET'&&url.pathname==='/staff/owner-alerts'&&!url.searchParams.has('id')){
-      if([...url.searchParams.keys()].some(k=>k!=='page')||url.searchParams.getAll('page').length>1||!/^\d{1,5}$/.test(url.searchParams.get('page')??'0'))return response('Invalid page',400);
-      const page=Number(url.searchParams.get('page')??'0');
-      const rows=await api.listOwnerAlerts(env.DATABASE_URL,undefined,page*100);
-      return new Response(renderOwnerAlerts(rows,env.WHATSAPP_ALERTS_ENABLED==='true',page,{email,showTools:env.APEX_RATE_CARDS_ENABLED==='true'}),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
-    }
     const id=values.get('id')??'';
-    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))return response('Invalid booking reference',400);
+    if((request.method==='POST'||values.has('id'))&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))return response('Invalid booking reference',400);
     if(request.method==='POST'){
       if(action==='retry'){
         // Retry only queues; cron sends later, and still honors the enablement and consent gates.
@@ -68,8 +62,20 @@ export async function ownerAlertRoute(request:Request,env:WorkerEnv,email?:strin
       }else await api.reconcileOwnerAlert(env.DATABASE_URL,id,email,{messageId:values.get('messageId')||undefined,confirmedNotSent:values.get('confirmedNotSent')==='true',evidence:values.get('evidence')??'',deliveryState:values.get('deliveryState')||undefined});
       return new Response(null,{status:303,headers:{Location:'/staff/owner-alerts?id='+id,'Cache-Control':'no-store'}});
     }
-    if([...values.keys()].some(k=>k!=='id')||values.getAll('id').length!==1)return response('Invalid request',400);
-    const alert=await api.loadOwnerAlert(env.DATABASE_URL,id);
-    return new Response(renderOwnerAlerts(alert?[{bookingId:id,...alert}]:[],env.WHATSAPP_ALERTS_ENABLED==='true',0,{email,showTools:env.APEX_RATE_CARDS_ENABLED==='true'}),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+    const pageValue=values.get('page')??'0';
+    const filter=values.get('filter')??'open';
+    if([...values.keys()].some(k=>!['id','page','filter'].includes(k)||values.getAll(k).length!==1)
+      ||!/^\d{1,5}$/.test(pageValue)||(filter!=='open'&&filter!=='delivered'&&filter!=='all'))return response('Invalid request',400);
+    const page=Number(pageValue);
+    const queue=await api.listOwnerAlerts(env.DATABASE_URL,undefined,page*100,filter);
+    const selectedId=id.toLowerCase();
+    let selected=queue.rows.find(row=>row.bookingId===selectedId);
+    if(selectedId&&!selected){
+      const alert=await api.loadOwnerAlert(env.DATABASE_URL,selectedId);
+      if(alert)selected={...alert,bookingId:selectedId};
+    }
+    const html=renderOwnerAlerts(queue,{enabled:env.WHATSAPP_ALERTS_ENABLED==='true',page,filter,selected,showDetail:!!selectedId,
+      email,showTools:env.APEX_RATE_CARDS_ENABLED==='true'});
+    return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
   }catch(error){return response(error instanceof AlertRouteError?error.message:'Alert operation unavailable; inspect configuration and reconciliation state',error instanceof AlertRouteError?error.status:503);}
 }

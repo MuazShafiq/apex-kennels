@@ -539,58 +539,63 @@
                   <p class="f-err" hidden></p>
                 </fieldset>
 
-                <div class="gate" id="pickup-location" hidden>
+                <div class="gate" id="pickup-location" data-f="pickupLink" hidden>
                   <div class="gate-h">
-                    <h3>Pickup gate</h3>
+                    <h3>Pickup location</h3>
                     <span class="gs" id="gate-state">Not set</span>
                   </div>
-                  <p class="gp">
-                    Pin the exact entrance our vehicle uses.
-                  </p>
-                  <div data-gate-methods>
-                    <div class="psr" id="place-search" data-place-search hidden>
-                      <p class="psr-l" id="place-search-label">Search your address or a nearby landmark</p>
-                      <div class="psr-kit" id="place-search-slot"></div>
-                      <div class="psr-place" id="place-card" hidden>
-                        <div class="psr-card" id="place-card-slot"></div>
-                        <button type="button" class="tl" id="place-again">Search again</button>
-                      </div>
-                      <p class="psr-h" id="place-hint">We open our map there, then you pin the exact vehicle entrance for pickup.</p>
-                    </div>
-                    <p class="psr-or" id="place-or" hidden>Or set it another way</p>
-                    <div class="methods">
-                      <button
-                        type="button"
-                        class="m-map"
-                        id="choose-map"
-                        aria-controls="gate-picker"
-                        aria-expanded="false"
+                  <div class="keep" data-keep hidden>
+                    <svg width="14" height="18" viewBox="0 0 40 50" aria-hidden="true">
+                      <path
+                        d="M20 49S38 31 38 19A18 18 0 0 0 2 19c0 12 18 30 18 30Z"
+                        fill="currentColor"
+                      ></path>
+                      <circle cx="20" cy="19" r="6.5" fill="#fff"></circle></svg
+                    ><span class="kv"
+                      ><span class="kl">Current</span
+                      ><span class="kc" data-keep-co></span></span
+                    ><button type="button" class="kx" data-keep-btn>
+                      Cancel<span class="vh"> and keep the current pickup location</span>
+                    </button>
+                  </div>
+                  <div data-g-pick>
+                    <button
+                      type="button"
+                      class="m-map"
+                      id="choose-map"
+                      aria-controls="gate-picker"
+                      aria-haspopup="dialog"
+                    >
+                      <span class="m-pin"
+                        ><svg width="22" height="28" viewBox="0 0 40 50" aria-hidden="true">
+                          <path
+                            d="M20 49S38 31 38 19A18 18 0 0 0 2 19c0 12 18 30 18 30Z"
+                            fill="currentColor"
+                          ></path>
+                          <circle cx="20" cy="19" r="6.5" fill="#120709"></circle></svg></span
+                      ><b>Choose on map</b
+                      ><svg
+                        class="chv"
+                        width="7"
+                        height="14"
+                        viewBox="0 0 7 14"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
                       >
-                        <span class="ico"
-                          ><svg
-                            width="22"
-                            height="22"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path
-                              d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"
-                            ></path>
-                            <path d="M9 4v14M15 6v14"></path></svg></span
-                        ><span
-                          ><b>Choose on map</b
-                          ></span
-                        >
-                      </button>
-                      <button type="button" class="m-gps" id="locate">
+                        <g transform="translate(0 1)">
+                          <path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path>
+                          <path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path>
+                        </g>
+                      </svg>
+                    </button>
+                    <div class="alts">
+                      <button type="button" class="alt" id="locate">
                         <svg
-                          width="18"
-                          height="18"
+                          width="20"
+                          height="20"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
@@ -601,84 +606,169 @@
                           <circle cx="12" cy="12" r="3.5"></circle>
                           <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
                           <circle cx="12" cy="12" r="7.5"></circle></svg
-                        >Use my current location
+                        ><span>Use my location</span>
                       </button>
-                    </div>
-                    <div class="f linkrow" data-f="pickupLink">
-                      <label for="maps-link">Or paste a Google Maps link or coordinates</label>
-                      <div class="lk">
-                        <input
-                          id="maps-link"
-                          class="in"
-                          aria-describedby="coordinate-status"
-                          type="text"
-                          maxlength="2048"
-                          enterkeyhint="done"
-                          autocomplete="off"
-                          spellcheck="false"
-                          placeholder="e.g. 33.70312, 73.05218"
-                        /><a
-                          class="gmaps"
-                          id="open-google-maps"
-                          href="https://www.google.com/maps/search/?api=1&amp;query=Islamabad%20Rawalpindi"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          >Open Google Maps<svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M7 17 17 7M9 7h8v8"></path></svg
-                          ><span class="vh"> (new tab)</span></a
-                        >
-                      </div>
-                      <p class="f-err" hidden></p>
-                    </div>
-                    <details class="how" id="google-gate">
-                      <summary>How to copy your gate’s pin</summary>
-                      <ol>
-                        <li>Open Google Maps and find your home.</li>
-                        <li>
-                          Zoom in, then touch and hold your vehicle gate until a
-                          red pin drops.
-                        </li>
-                        <li>Tap Share, then Copy link.</li>
-                        <li>Come back here and paste it above.</li>
-                      </ol>
-                    </details>
-                  </div>
-                  <p class="gate-status" id="coordinate-status" role="status"></p>
-                  <div class="map-slot" id="map-slot"></div>
-                  <div class="cand" id="gate-card" hidden>
-                    <div class="mini" aria-hidden="true"><svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice"><rect width="132" height="100" fill="#E7ECEE"></rect><path d="M-10 62 L150 40" stroke="#fff" stroke-width="9"></path><path d="M40 -10 L58 110" stroke="#fff" stroke-width="6"></path><path d="M96 -10 L104 110" stroke="#fff" stroke-width="4"></path><rect x="64" y="58" width="26" height="22" rx="2" fill="#D9E0E3"></rect><rect x="12" y="16" width="22" height="18" rx="2" fill="#D9E0E3"></rect><rect x="66" y="8" width="24" height="24" rx="2" fill="#D5E5CF"></rect><g transform="translate(54 22)"><path d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z" fill="#120709"></path><circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle></g></svg></div>
-                    <div class="gate-card-copy">
-                    <p class="src" id="gate-source"></p>
-                    <p class="co" id="gate-coordinates"></p>
-                    <p class="chk-t gate-review" id="gate-review" hidden>Check that this pin sits on the entrance our vehicle can use.</p>
-                    <p class="chk-t" data-confirmed-note hidden>Moving the pin means confirming it again.</p>
-                    <div class="acts">
-                      <button class="vd gate-confirm" id="confirm-gate" type="button" hidden>Confirm this gate<svg class="chv" width="7" height="14" viewBox="0 0 7 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(0 1)"><path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path><path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path></g></svg></button><span class="okb" id="gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Gate confirmed</span
+                      <button
+                        type="button"
+                        class="alt"
+                        data-paste
+                        aria-expanded="false"
+                        aria-controls="maps-link-row"
                       >
+                        <svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"
+                          ></path>
+                          <path
+                            d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4L12 18.4"
+                          ></path></svg
+                        ><span>Paste Maps link</span>
+                      </button>
                       <a
-                        class="tl"
-                        id="selected-location-link"
+                        class="alt"
+                        href="https://www.google.com/maps/@33.6844,73.0479,12z"
                         target="_blank"
                         rel="noopener noreferrer"
-                        hidden
-                        >View in Google Maps<span class="vh">
-                          (new tab)</span
-                        ></a
+                        ><svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"></path>
+                          <path d="M9 4v14M15 6v14"></path></svg
+                        ><span>Open Google Maps</span><span class="vh"> (new tab)</span></a
                       >
-                      <button type="button" class="tl" id="change-gate">
-                        Change
-                      </button>
                     </div>
+                    <div class="f linkrow" id="maps-link-row" hidden>
+                      <label class="vh" for="maps-link"
+                        >Pickup location: Google Maps link or coordinates</label
+                      ><input
+                        id="maps-link"
+                        class="in"
+                        aria-describedby="coordinate-status"
+                        enterkeyhint="go"
+                        type="text"
+                        inputmode="url"
+                        maxlength="2048"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Paste a Maps link or coordinates"
+                      />
+                    </div>
+                  </div>
+                  <p class="gate-status" id="coordinate-status" role="status"></p>
+                  <p class="f-err" hidden></p>
+                  <div
+                    class="cand"
+                    id="gate-card"
+                    tabindex="-1"
+                    role="group"
+                    aria-labelledby="gate-source gate-coordinates"
+                    hidden
+                  >
+                    <div class="mini" aria-hidden="true">
+                      <svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice">
+                        <rect width="132" height="100" fill="#E7ECEE"></rect>
+                        <path d="M-10 62 L150 40" stroke="#fff" stroke-width="9"></path>
+                        <path d="M40 -10 L58 110" stroke="#fff" stroke-width="6"></path>
+                        <path d="M96 -10 L104 110" stroke="#fff" stroke-width="4"></path>
+                        <rect x="64" y="58" width="26" height="22" rx="2" fill="#D9E0E3"></rect>
+                        <rect x="12" y="16" width="22" height="18" rx="2" fill="#D9E0E3"></rect>
+                        <rect x="66" y="8" width="24" height="24" rx="2" fill="#D5E5CF"></rect>
+                        <g transform="translate(54 22)">
+                          <path
+                            d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z"
+                            fill="#120709"
+                          ></path>
+                          <circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle>
+                        </g>
+                      </svg>
+                    </div>
+                    <div>
+                      <p class="src" id="gate-source"></p>
+                      <p class="co" id="gate-coordinates"></p>
+                    </div>
+                    <div class="acts">
+                      <button type="button" class="vd" id="confirm-gate" hidden>
+                        Confirm<span class="vh"> pickup location</span
+                        ><svg
+                          class="chv"
+                          width="7"
+                          height="14"
+                          viewBox="0 0 7 14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <g transform="translate(0 1)">
+                            <path
+                              d="M3.3 1.1 L6.2 5.5"
+                              stroke-width="1.35"
+                              opacity=".75"
+                            ></path>
+                            <path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path>
+                          </g>
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="adj"
+                        id="adjust-pin"
+                        aria-controls="gate-picker"
+                        aria-haspopup="dialog"
+                        hidden
+                      >
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 3v18M3 12h18"></path>
+                          <path
+                            d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"
+                          ></path></svg
+                        ><span>Adjust pin</span>
+                      </button>
+                      <button type="button" class="another" id="change-gate">
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 8h14M14 4l4 4-4 4"></path>
+                          <path d="M20 16H6M10 12l-4 4 4 4"></path></svg
+                        ><span>Choose another location</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -689,64 +779,67 @@
                       class="cb"
                       aria-hidden="true"
                     ></span
-                    ><span
-                      ><b>Drop off at the same gate</b></span
-                    ></label
+                    ><span><b>Drop off at the same place</b></span></label
                   >
                 </div>
 
-                <div class="gate" id="dropoff-location" hidden>
+                <div class="gate" id="dropoff-location" data-f="dropoffLink" hidden>
                   <div class="gate-h">
-                    <h3>Drop-off gate</h3>
+                    <h3>Drop-off location</h3>
                     <span class="gs" id="dropoff-gate-state">Not set</span>
                   </div>
-                  <p class="gp">
-                    Pin the exact entrance our vehicle uses.
-                  </p>
-                  <div data-gate-methods>
-                    <div class="psr" id="dropoff-place-search" data-place-search hidden>
-                      <p class="psr-l" id="dropoff-place-search-label">Search your address or a nearby landmark</p>
-                      <div class="psr-kit" id="dropoff-place-search-slot"></div>
-                      <div class="psr-place" id="dropoff-place-card" hidden>
-                        <div class="psr-card" id="dropoff-place-card-slot"></div>
-                        <button type="button" class="tl" id="dropoff-place-again">Search again</button>
-                      </div>
-                      <p class="psr-h" id="dropoff-place-hint">We open our map there, then you pin the exact vehicle entrance for drop-off.</p>
-                    </div>
-                    <p class="psr-or" id="dropoff-place-or" hidden>Or set it another way</p>
-                    <div class="methods">
-                      <button
-                        type="button"
-                        class="m-map"
-                        id="dropoff-choose-map"
-                        aria-controls="gate-picker"
-                        aria-expanded="false"
+                  <div class="keep" data-keep hidden>
+                    <svg width="14" height="18" viewBox="0 0 40 50" aria-hidden="true">
+                      <path
+                        d="M20 49S38 31 38 19A18 18 0 0 0 2 19c0 12 18 30 18 30Z"
+                        fill="currentColor"
+                      ></path>
+                      <circle cx="20" cy="19" r="6.5" fill="#fff"></circle></svg
+                    ><span class="kv"
+                      ><span class="kl">Current</span
+                      ><span class="kc" data-keep-co></span></span
+                    ><button type="button" class="kx" data-keep-btn>
+                      Cancel<span class="vh"> and keep the current drop-off location</span>
+                    </button>
+                  </div>
+                  <div data-g-pick>
+                    <button
+                      type="button"
+                      class="m-map"
+                      id="dropoff-choose-map"
+                      aria-controls="gate-picker"
+                      aria-haspopup="dialog"
+                    >
+                      <span class="m-pin"
+                        ><svg width="22" height="28" viewBox="0 0 40 50" aria-hidden="true">
+                          <path
+                            d="M20 49S38 31 38 19A18 18 0 0 0 2 19c0 12 18 30 18 30Z"
+                            fill="currentColor"
+                          ></path>
+                          <circle cx="20" cy="19" r="6.5" fill="#120709"></circle></svg></span
+                      ><b>Choose on map</b
+                      ><svg
+                        class="chv"
+                        width="7"
+                        height="14"
+                        viewBox="0 0 7 14"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
                       >
-                        <span class="ico"
-                          ><svg
-                            width="22"
-                            height="22"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path
-                              d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"
-                            ></path>
-                            <path d="M9 4v14M15 6v14"></path></svg></span
-                        ><span
-                          ><b>Choose on map</b
-                          ></span
-                        >
-                      </button>
-                      <button type="button" class="m-gps" id="dropoff-locate">
+                        <g transform="translate(0 1)">
+                          <path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path>
+                          <path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path>
+                        </g>
+                      </svg>
+                    </button>
+                    <div class="alts">
+                      <button type="button" class="alt" id="dropoff-locate">
                         <svg
-                          width="18"
-                          height="18"
+                          width="20"
+                          height="20"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
@@ -757,90 +850,167 @@
                           <circle cx="12" cy="12" r="3.5"></circle>
                           <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
                           <circle cx="12" cy="12" r="7.5"></circle></svg
-                        >Use my current location
+                        ><span>Use my location</span>
                       </button>
-                    </div>
-                    <div class="f linkrow" data-f="dropoffLink">
-                      <label for="dropoff-maps-link"
-                        >Or paste a Google Maps link or coordinates</label
+                      <button
+                        type="button"
+                        class="alt"
+                        data-paste
+                        aria-expanded="false"
+                        aria-controls="dropoff-maps-link-row"
                       >
-                      <div class="lk">
-                        <input
-                          id="dropoff-maps-link"
-                          class="in"
-                          aria-describedby="dropoff-coordinate-status"
-                          type="text"
-                          maxlength="2048"
-                          enterkeyhint="done"
-                          autocomplete="off"
-                          spellcheck="false"
-                          placeholder="e.g. 33.70312, 73.05218"
-                        /><a
-                          class="gmaps"
-                          id="dropoff-open-google-maps"
-                          href="https://www.google.com/maps/search/?api=1&amp;query=Islamabad%20Rawalpindi"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          >Open Google Maps<svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M7 17 17 7M9 7h8v8"></path></svg
-                          ><span class="vh"> (new tab)</span></a
+                        <svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
                         >
-                      </div>
-                      <p class="f-err" hidden></p>
-                    </div>
-                    <details class="how" id="dropoff-google-gate">
-                      <summary>How to copy your gate’s pin</summary>
-                      <ol>
-                        <li>Open Google Maps and find your home.</li>
-                        <li>
-                          Zoom in, then touch and hold your vehicle gate until a
-                          red pin drops.
-                        </li>
-                        <li>Tap Share, then Copy link.</li>
-                        <li>Come back here and paste it above.</li>
-                      </ol>
-                    </details>
-                  </div>
-                  <p
-                    class="gate-status"
-                    id="dropoff-coordinate-status"
-                    role="status"
-                  ></p>
-                  <div class="map-slot" id="dropoff-map-slot"></div>
-                  <div class="cand" id="dropoff-gate-card" hidden>
-                    <div class="mini" aria-hidden="true"><svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice"><rect width="132" height="100" fill="#E7ECEE"></rect><path d="M-10 62 L150 40" stroke="#fff" stroke-width="9"></path><path d="M40 -10 L58 110" stroke="#fff" stroke-width="6"></path><path d="M96 -10 L104 110" stroke="#fff" stroke-width="4"></path><rect x="64" y="58" width="26" height="22" rx="2" fill="#D9E0E3"></rect><rect x="12" y="16" width="22" height="18" rx="2" fill="#D9E0E3"></rect><rect x="66" y="8" width="24" height="24" rx="2" fill="#D5E5CF"></rect><g transform="translate(54 22)"><path d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z" fill="#120709"></path><circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle></g></svg></div>
-                    <div class="gate-card-copy">
-                    <p class="src" id="dropoff-gate-source"></p>
-                    <p class="co" id="dropoff-gate-coordinates"></p>
-                    <p class="chk-t gate-review" id="dropoff-gate-review" hidden>Check that this pin sits on the entrance our vehicle can use.</p>
-                    <p class="chk-t" data-confirmed-note hidden>Moving the pin means confirming it again.</p>
-                    <div class="acts">
-                      <button class="vd gate-confirm" id="dropoff-confirm-gate" type="button" hidden>Confirm this gate<svg class="chv" width="7" height="14" viewBox="0 0 7 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(0 1)"><path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path><path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path></g></svg></button><span class="okb" id="dropoff-gate-confirmed" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Gate confirmed</span
-                      >
+                          <path
+                            d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"
+                          ></path>
+                          <path
+                            d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4L12 18.4"
+                          ></path></svg
+                        ><span>Paste Maps link</span>
+                      </button>
                       <a
-                        class="tl"
-                        id="dropoff-selected-location-link"
+                        class="alt"
+                        href="https://www.google.com/maps/@33.6844,73.0479,12z"
                         target="_blank"
                         rel="noopener noreferrer"
-                        hidden
-                        >View in Google Maps<span class="vh">
-                          (new tab)</span
-                        ></a
+                        ><svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"></path>
+                          <path d="M9 4v14M15 6v14"></path></svg
+                        ><span>Open Google Maps</span><span class="vh"> (new tab)</span></a
                       >
-                      <button type="button" class="tl" id="dropoff-change-gate">
-                        Change
-                      </button>
                     </div>
+                    <div class="f linkrow" id="dropoff-maps-link-row" hidden>
+                      <label class="vh" for="dropoff-maps-link"
+                        >Drop-off location: Google Maps link or coordinates</label
+                      ><input
+                        id="dropoff-maps-link"
+                        class="in"
+                        aria-describedby="dropoff-coordinate-status"
+                        enterkeyhint="go"
+                        type="text"
+                        inputmode="url"
+                        maxlength="2048"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Paste a Maps link or coordinates"
+                      />
+                    </div>
+                  </div>
+                  <p class="gate-status" id="dropoff-coordinate-status" role="status"></p>
+                  <p class="f-err" hidden></p>
+                  <div
+                    class="cand"
+                    id="dropoff-gate-card"
+                    tabindex="-1"
+                    role="group"
+                    aria-labelledby="dropoff-gate-source dropoff-gate-coordinates"
+                    hidden
+                  >
+                    <div class="mini" aria-hidden="true">
+                      <svg viewBox="0 0 132 100" preserveAspectRatio="xMidYMid slice">
+                        <rect width="132" height="100" fill="#E7ECEE"></rect>
+                        <path d="M-10 40 L150 66" stroke="#fff" stroke-width="9"></path>
+                        <path d="M78 -10 L66 110" stroke="#fff" stroke-width="6"></path>
+                        <rect x="14" y="58" width="30" height="22" rx="2" fill="#D9E0E3"></rect>
+                        <rect x="90" y="10" width="24" height="20" rx="2" fill="#D5E5CF"></rect>
+                        <g transform="translate(54 22)">
+                          <path
+                            d="M12 34s12-11 12-20a12 12 0 0 0-24 0c0 9 12 20 12 20Z"
+                            fill="#120709"
+                          ></path>
+                          <circle cx="12" cy="14" r="4.4" fill="#FD6E6E"></circle>
+                        </g>
+                      </svg>
+                    </div>
+                    <div>
+                      <p class="src" id="dropoff-gate-source"></p>
+                      <p class="co" id="dropoff-gate-coordinates"></p>
+                    </div>
+                    <div class="acts">
+                      <button type="button" class="vd" id="dropoff-confirm-gate" hidden>
+                        Confirm<span class="vh"> drop-off location</span
+                        ><svg
+                          class="chv"
+                          width="7"
+                          height="14"
+                          viewBox="0 0 7 14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <g transform="translate(0 1)">
+                            <path
+                              d="M3.3 1.1 L6.2 5.5"
+                              stroke-width="1.35"
+                              opacity=".75"
+                            ></path>
+                            <path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path>
+                          </g>
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="adj"
+                        id="dropoff-adjust-pin"
+                        aria-controls="gate-picker"
+                        aria-haspopup="dialog"
+                        hidden
+                      >
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 3v18M3 12h18"></path>
+                          <path
+                            d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"
+                          ></path></svg
+                        ><span>Adjust pin</span>
+                      </button>
+                      <button type="button" class="another" id="dropoff-change-gate">
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 8h14M14 4l4 4-4 4"></path>
+                          <path d="M20 16H6M10 12l-4 4 4 4"></path></svg
+                        ><span>Choose another location</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1819,18 +1989,14 @@
     >
       <div class="map-heading">
         <div>
-          <h4 id="gate-picker-title">Choose your pickup gate</h4>
+          <h4 id="gate-picker-title">Pickup location</h4>
           <p id="map-instructions">
-            Move the map beneath the pin, or tap your gate. Zoom in to the
-            vehicle entrance. Arrow keys also move the map.
+            Move the map under the pin.<span class="vh">
+              Arrow keys move the map; plus and minus zoom.</span
+            >
           </p>
         </div>
-        <button
-          id="map-close"
-          class="x"
-          type="button"
-          aria-label="Close gate map"
-        >
+        <button id="map-close" class="x" type="button" aria-label="Close map">
           <svg
             width="20"
             height="20"
@@ -1846,7 +2012,7 @@
         </button>
       </div>
       <div class="map-surface">
-        <div id="map-canvas" aria-label="Gate map"></div>
+        <div id="map-canvas" aria-label="Location map"></div>
         <svg class="gate-pin" viewBox="0 0 40 50" aria-hidden="true">
           <path
             d="M20 49S38 31 38 19A18 18 0 0 0 2 19c0 12 18 30 18 30Z"
@@ -1858,16 +2024,41 @@
           ></path>
           <circle cx="20" cy="19" r="6.5" fill="#FD6E6E"></circle>
           <circle cx="20" cy="19" r="2.6" fill="#fff"></circle></svg
-        ><span id="map-loading" class="map-loading">Loading map…</span>
+        ><span class="map-pin-dot" aria-hidden="true"></span>
+        <span
+          class="map-coordinate"
+          id="map-coordinate"
+          hidden
+        ></span>
+        <span
+          class="map-zoom-level"
+          id="map-zoom-level"
+          hidden
+        ></span>
+        <span id="map-loading" class="map-loading">Loading map…</span>
       </div>
       <div class="map-footer">
         <p id="map-status" class="location-status" role="status">
-          Move the map or tap your gate, then confirm.
+          Move the map under the pin, or tap the spot.
         </p>
         <button id="map-confirm" class="vd map-confirm" type="button" disabled>
-          Confirm this gate</button
-        ><button id="map-fallback" type="button" class="map-fallback">
-          Use a Google Maps link or GPS instead
+          <span id="map-confirm-label">Confirm pickup location</span
+          ><svg
+            class="chv"
+            width="7"
+            height="14"
+            viewBox="0 0 7 14"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <g transform="translate(0 1)">
+              <path d="M3.3 1.1 L6.2 5.5" stroke-width="1.35" opacity=".75"></path>
+              <path d="M6.2 5.5 L1.2 11.95" stroke-width="1.6"></path>
+            </g>
+          </svg>
         </button>
         <p class="map-attribution">
           <a

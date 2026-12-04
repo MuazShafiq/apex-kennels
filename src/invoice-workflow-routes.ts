@@ -46,7 +46,7 @@ export async function invoiceStaffRoute(request:Request,env:WorkerEnv,email:stri
   const path=new URL(request.url).pathname,writing=request.method==='POST';
   const actions=['correct','edit','approve','issue','send','retry','reconcile'];
   const action=path.split('/').pop()??'';
-  if(!['review','view','pdf','preview.pdf',...actions].includes(action)||path!=='/staff/invoices/'+action)return response('Not found',404);
+  if(!['review','view','pdf','open.pdf','preview.pdf',...actions].includes(action)||path!=='/staff/invoices/'+action)return response('Not found',404);
   if(request.method!==(actions.includes(action)?'POST':'GET'))return response('Method not allowed',405);
   if(!env.DATABASE_URL)return response('Database not configured',503);
   if(writing&&(request.headers.get('origin')!==new URL(request.url).origin||request.headers.get('sec-fetch-site')==='cross-site'))return response('Forbidden',403);
@@ -129,7 +129,7 @@ export async function invoiceStaffRoute(request:Request,env:WorkerEnv,email:stri
       body=renderInvoiceApprovalPage({saved,paymentSummary,approvalEnabled:env.APEX_INVOICE_APPROVAL_ENABLED==='true',issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED==='true',sendEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED==='true'});
     }else{
       const invoice=await loadApprovedInvoice(env.DATABASE_URL,id);if(!invoice)return response('Invoice not found',404);
-      if(action==='pdf'||action==='preview.pdf'){
+      if(action==='pdf'||action==='open.pdf'||action==='preview.pdf'){
         // Read back the immutable stored artifact, never regenerate at download.
         let pdf:Uint8Array|null;
         if(action==='preview.pdf'){
@@ -139,7 +139,10 @@ export async function invoiceStaffRoute(request:Request,env:WorkerEnv,email:stri
           pdf=await renderBrandedStaffPdf(invoice.snapshot.review,invoice.snapshot.approvedAt.slice(0,10),new Uint8Array(await template.arrayBuffer()));
         }else pdf=await loadIssuedInvoicePdf(env.DATABASE_URL,invoice.id);
         if(!pdf)return response('Invoice is not issued',409);
-        return new Response(new Blob([new Uint8Array(pdf)]),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="apex-'+(action==='preview.pdf'?'review':'invoice')+'-'+invoice.snapshot.invoiceNumber+'.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+        return new Response(new Blob([new Uint8Array(pdf)]),{headers:{'Content-Type':'application/pdf',
+        'Content-Disposition':(action==='open.pdf'?'inline':'attachment')+'; filename="apex-'+
+          (action==='preview.pdf'?'review':'invoice')+'-'+invoice.snapshot.invoiceNumber+'.pdf"',
+        'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
       }
       const delivery=await loadInvoiceDelivery(env.DATABASE_URL,invoice.id);
       body=renderInvoiceApprovalPage({invoice,correction:await loadInvoiceCorrection(env.DATABASE_URL,invoice.id)??undefined,delivery:delivery??undefined,approvalEnabled:true,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED==='true',sendEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED==='true'});

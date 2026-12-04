@@ -118,3 +118,22 @@ test('public rate card exposes only boarding rates and revalidates on a change',
   assert.equal((await revalidate()).status,200);
   assert.deepEqual(times,['2026-11-28T07:00:00.000Z',null,null]);
 });
+
+test('old Places settings cannot load the SDK or change booking availability',async()=>{
+  const oldEnv={
+    ...env,APEX_PLACES_SEARCH_ENABLED:'true',GOOGLE_MAPS_BROWSER_KEY:'synthetic-browser-key',
+    ASSETS:{fetch:async()=>new Response('<html></html>',{headers:{'Content-Type':'text/html'}})},
+  };
+  const config=await handleWorkerRequest(new Request('https://example.workers.dev/api/book/config'),oldEnv);
+  assert.deepEqual(await config.json(),{enabled:false});
+  const page=await handleWorkerRequest(new Request('https://example.workers.dev/book'),oldEnv);
+  const policy=page.headers.get('Content-Security-Policy')!;
+  assert.doesNotMatch(policy,/googleapis|gstatic|unsafe-eval/);
+  assert.match(policy,/connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
+  const named=await handleWorkerRequest(new Request('https://example.workers.dev/api/book/location',{
+    method:'POST',headers:{Origin:'https://example.workers.dev','Content-Type':'application/json'},
+    body:JSON.stringify({link:'https://www.google.com/maps/place/Public+Landmark/data=!3d33.7!4d73.08'}),
+  }),oldEnv);
+  assert.equal(named.status,422);
+  assert.equal((await named.json() as {code:string}).code,'NOT_EXACT_PIN');
+});

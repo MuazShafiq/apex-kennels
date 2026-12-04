@@ -253,6 +253,7 @@ function quoteRows(quote:Quote,preview:boolean):string{
 
 export type EstimateInvoiceReadiness={
   access:'disabled'|'owner-only'|'owner';
+  ownerPanel?:string;
   approved?:{id:string;status:'approved'|'issued';number:string;quote:Quote;packageChoice:StaffPackageChoice;
     delivery?:DeliveryState|'not-recorded'|'unavailable';issuedAt?:string;deliveryUpdatedAt?:string;providerAccepted?:boolean};
   paymentReady?:boolean;
@@ -295,6 +296,7 @@ function invoiceDeliveryTimeline(invoice:NonNullable<EstimateInvoiceReadiness['a
 
 export const staffEstimateStyles=`
 .estimate-pane{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;align-items:start}
+.estimate-pane .owner-invoice-inline{grid-column:1/-1;min-width:0}
 .estimate-pane .panel{margin:0;min-width:0}
 .estimate-pane h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .estimate-pane fieldset{min-width:0;border:0;padding:0;margin:0}
@@ -448,7 +450,7 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
     +'<section class="estimate-invoice" aria-labelledby="estimate-invoice-heading">'
     +'<h2 id="estimate-invoice-heading">Invoice <span class="chip'+(approved?.delivery==='failed'?' delivery-failed':'')+'">'
     +(approved?.status==='issued'?deliveryLabel||'Issued':approved?'Approved':invoice.access==='disabled'?'Approval off':'Owner review')+'</span></h2>'
-    +(approved?.status==='issued'?invoiceDeliveryTimeline(approved,deliveryLabel)+issuedActions+issuedMobile:'<ul><li'+(source.status==='approved'?' data-done':'')+'>Stay '+(source.status==='approved'?'approved':'needs approval')+'</li><li'
+    +(approved?.status==='issued'?(invoice.ownerPanel?'':invoiceDeliveryTimeline(approved,deliveryLabel)+issuedActions+issuedMobile):'<ul><li'+(source.status==='approved'?' data-done':'')+'>Stay '+(source.status==='approved'?'approved':'needs approval')+'</li><li'
     +(saved?' data-done':'')+'>'
     +(saved?'Estimate saved':saved===null?'Save the estimate':'Saved estimate status unavailable')+'</li>'
     +(source.transportRequested===true&&invoice.transportFresh!==undefined
@@ -456,9 +458,9 @@ export function renderStaffEstimatePane(review:StaffDraftReview,options:{
     +(invoice.paymentReady===undefined?'':'<li>'+(invoice.paymentReady?'Payment setup present':'Payment setup needed')+'</li>')+'</ul>'
     +(invoice.access==='disabled'?'<p>Invoice approval is disabled.</p>'
       :invoice.access==='owner-only'?'<p>Invoice approval requires an owner.</p>'
-      :approved?'<a class="action" href="'+invoiceHref+'">Open approved invoice</a>'
-      :saved&&!source.synthetic?'<a class="action" href="/staff/invoices/review?id='+bookingId+'">Open owner invoice review</a>':''))
-    +'</section></section></div>';
+      :approved?(invoice.ownerPanel?'':'<a class="action" href="'+invoiceHref+'">Open approved invoice</a>')
+      :saved&&!source.synthetic&&!invoice.ownerPanel?'<a class="action" href="/staff/invoices/review?id='+bookingId+'">Open owner invoice review</a>':''))
+    +'</section></section>'+(invoice.ownerPanel?'<div class="owner-invoice-inline">'+invoice.ownerPanel+'</div>':'')+'</div>';
 }
 
 export function renderStaffDraftReview(review:StaffDraftReview,site:'staff'|'demo'='staff',options:{enableSaving?:boolean;savedRevision?:number;saved?:SavedReview|null;currentVersion?:number}={}):string{

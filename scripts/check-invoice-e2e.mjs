@@ -144,6 +144,16 @@ try{
   const confirm=()=>page.locator('form:not([action="/staff/invoices/correct"]) input[name="confirmed"]').check();
   const submit=async name=>{await Promise.all([page.waitForURL('**/staff/invoices/view?id=*'),page.getByRole('button',{name,exact:true}).click()]);};
   await goReview();
+  for(const width of [320,1440]){
+    const editorPage=await context.newPage();
+    await editorPage.setViewportSize({width,height:900});
+    await editorPage.goto(origin+'/staff/invoices/review?id='+fixture.snapshot.booking.id);
+    await editorPage.locator('#invoice-rows fieldset').first().waitFor();
+    assert.equal(await editorPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await editorPage.locator('#invoice-rows .edit-tag').first().textContent(),'Calculated · 3 × 2,500');
+    await editorPage.locator('#owner-editor').screenshot({path:'mobile-owner-invoice-editor-'+width+'.png'});
+    await editorPage.close();
+  }
   await page.getByRole('button',{name:'Add line',exact:true}).click();
   const custom=page.locator('#invoice-rows fieldset').last();
   await custom.getByLabel('Description').fill('Owner custom charge');
@@ -187,7 +197,9 @@ try{
   await confirm();await submit('Approve & send invoice');
   assert.equal(invoice.snapshot.deliveryRequested,true);assert.equal(invoice.status,'issued');
   assert.equal(delivery.state,'provider_accepted');assert.equal(effects.approvals,1);assert.equal(effects.issues,1);assert.equal(effects.queued,1);assert.equal(effects.provider,1);
-  assert.equal(await page.getByText('Invoice status: issued. Delivery: provider_accepted.',{exact:true}).count(),1);
+  const timeline=page.locator('.delivery-timeline');
+  assert.deepEqual(await timeline.locator('li.timeline-done b').allTextContents(),['Approved','Issued','Accepted by WhatsApp']);
+  assert.equal(await timeline.locator('li.timeline-waiting b').textContent(),'Delivered to the phone');
   await page.screenshot({path:'mobile-invoice-e2e.png',fullPage:true});
   pass('390px owner flow: labels/focus/alignment and single approve, issue & send action');
 
@@ -195,7 +207,12 @@ try{
   const downloaded=await downloadPromise;const bytes=new Uint8Array(await readFile(await downloaded.path()));
   assert.deepEqual(bytes,pdf);assert.deepEqual(bytes,deliveredPdf);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),invoice.pdfSha256);
-  pass('browser download and fake provider use identical immutable branded PDF bytes');
+  const openUrl=new URL(await page.getByRole('link',{name:'Open invoice',exact:true}).getAttribute('href'),origin);
+  const inline=await context.request.get(openUrl.href);
+  assert.equal(inline.status(),200);
+  assert.match(inline.headers()['content-disposition'],/^inline;/);
+  assert.deepEqual(new Uint8Array(await inline.body()),bytes);
+  pass('browser open, download and fake provider use identical immutable branded PDF bytes');
   for (const width of [390,1440]) {
     const previewPage=await context.newPage();
     await previewPage.setViewportSize({width,height:900});
@@ -214,6 +231,10 @@ try{
       const top=Math.floor(el.height*.09)*4,body=Math.floor(el.height*.71)*4;
       return el.height>el.width&&pixels[top]<80&&pixels[body]>235;
     }));
+    assert.equal(await previewPage.locator('#owner-editor').count(),0);
+    assert.equal(await previewPage.locator('#estimate .owner-invoice-workflow').count(),1);
+    assert.equal(await previewPage.locator('#estimate .estimate-pdf-preview').count(),1);
+    assert.equal(await previewPage.getByRole('link',{name:'Download issued PDF',exact:true}).count(),1);
     assert(await previewPage.getByText('Accepted by WhatsApp',{exact:true}).first().isVisible());
     await previewPage.evaluate(()=>document.fonts.ready);
     await previewPage.locator('.estimate-review').screenshot({path:'mobile-invoice-preview-'+width+'.png'});
@@ -221,6 +242,7 @@ try{
   }
   const denied=await browser.newContext();
   assert.equal((await denied.request.get(origin+'/staff/invoices/pdf?id='+invoice.id)).status(),403);
+  assert.equal((await denied.request.get(openUrl.href)).status(),403);
   assert.equal((await denied.request.get(origin+'/staff/draft/saved.pdf?id='+fixture.snapshot.booking.id)).status(),403);
   await denied.close();
   pass('phone and desktop staff previews paint the immutable PDF; unauthenticated PDF request denied');
@@ -288,8 +310,37 @@ try{
   assert.equal(await retryButton.evaluate(button=>button.form.action.endsWith('/staff/invoices/retry')),true);
   const beforeRetry=effects.provider;await confirm();await submit('Retry failed delivery');
   assert.equal(effects.retries,1);assert.equal(effects.provider,beforeRetry+1);assert.equal(delivery.state,'provider_accepted');
-  delivery={state:'ambiguous',attempts:2,updatedAt:new Date().toISOString(),providerMessageId:null,errorKind:'ambiguous'};
+  const openCorrection=()=>page.getByRole('button',{name:'Record a correction',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Record a correction?'});
+  const currentDelivery=delivery;
+  delivery={...delivery,state:'queued',providerMessageId:null};
+  await page.reload();
+  await openCorrection();
+  assert(await dialog.getByText('Reconcile delivery first',{exact:true}).isVisible());
+  assert.equal(await dialog.getByRole('button',{name:'Record correction',exact:true}).count(),0);
+  await page.keyboard.press('Escape');
+  assert(await page.getByRole('button',{name:'Record a correction',exact:true}).evaluate(el=>el===document.activeElement));
+  await openCorrection();
+  await dialog.getByRole('link',{name:'Check status',exact:true}).click();
+  await page.locator('#queued-invoice-status:focus').waitFor();
+  await page.getByRole('button',{name:'Stop queued delivery',exact:true}).click();
+  await dialog.getByLabel('Correction reason',{exact:true}).fill('Stop the synthetic queue before dispatch');
+  await dialog.getByRole('button',{name:'Review correction',exact:true}).click();
+  await dialog.locator('input[name="confirmed"]').check();
+  const beforeQueueStop={...effects};
+  await submit('Record correction');
+  assert.equal(correction?.kind,'cancel');
+  assert.deepEqual(effects,beforeQueueStop);
+  assert.equal(await page.getByRole('button',{name:'Resume sending',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Stop queued delivery',exact:true}).count(),0);
+  correction=null;
+  delivery={...currentDelivery,state:'ambiguous',attempts:2,providerMessageId:null,errorKind:'ambiguous'};
   await page.reload();assert.equal(await page.getByRole('button',{name:'Retry failed delivery'}).count(),0);
+  await openCorrection();
+  assert(await dialog.getByText('Reconcile delivery first',{exact:true}).isVisible());
+  await dialog.getByRole('link',{name:'Check status',exact:true}).click();
+  await page.locator('#reconcile-delivery:focus').waitFor();
+  assert.equal(await dialog.count(),0);
   assert.equal(await page.getByRole('button',{name:'Save reconciliation'}).count(),1);
   await page.getByLabel('Meta evidence confirms that no customer message was sent.').check();
   await page.getByLabel('Reconciliation evidence reference').fill('Synthetic provider lookup reference');
@@ -298,13 +349,30 @@ try{
   pass('failed retry and ambiguous reconciliation are distinct; reconciliation never sends');
 
   const beforeCorrection={...effects};
-  await page.getByLabel('Correction reason',{exact:true}).fill('Synthetic controlled cancellation only');
-  await page.locator('form[action="/staff/invoices/correct"] input[name="confirmed"]').check();
+  await openCorrection();
+  await dialog.getByRole('radio',{name:/Record a manual Canva replacement/}).check();
+  await dialog.getByLabel('Replacement four-digit number').fill('123');
+  await dialog.getByLabel('Private replacement evidence reference').fill('Synthetic evidence reference');
+  await dialog.getByLabel('Correction reason',{exact:true}).fill('Synthetic controlled correction only');
+  await dialog.getByRole('button',{name:'Review correction',exact:true}).click();
+  assert(await dialog.getByLabel('Replacement four-digit number').isVisible());
+  await dialog.getByLabel('Replacement four-digit number').fill('2301');
+  await dialog.getByRole('button',{name:'Review correction',exact:true}).click();
+  assert(await dialog.getByText('Manual Canva replacement 2301',{exact:true}).isVisible());
+  assert(await dialog.getByRole('button',{name:'Record correction',exact:true}).isDisabled());
+  await dialog.getByRole('button',{name:'Back',exact:true}).click();
+  await dialog.getByRole('radio',{name:/Stop future issuance and delivery/}).check();
+  await dialog.getByRole('button',{name:'Review correction',exact:true}).click();
+  assert(await dialog.getByText('Stop future issuance and delivery.',{exact:true}).isVisible());
+  await dialog.locator('input[name="confirmed"]').check();
   await submit('Record correction');
   assert.equal(await page.getByRole('heading',{name:'Recorded correction',exact:true}).count(),1);
   assert.equal(await page.getByRole('button',{name:'Retry failed delivery',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Record correction',exact:true}).count(),0);
   assert.equal(invoice.status,'issued');assert.deepEqual(effects,beforeCorrection);
+  assert.equal(correction.kind,'cancel');
+  assert.equal(correction.replacementNumber,undefined);
+  assert.equal(await timeline.locator('li:last-child b').textContent(),'Correction recorded');
   pass('controlled correction keeps immutable issued artifact visible and removes further mutation controls');
 
   const beforeDisabled={...effects};
@@ -322,8 +390,45 @@ try{
   await reviewPage.getByRole('img',{name:'Review copy PDF, first page'}).waitFor({timeout:10000});
   assert.equal((await reviewResponse).headers()['x-frame-options'],'DENY');
   assert(await reviewPage.getByRole('link',{name:'Open review copy'}).isVisible());
+  assert.equal(await reviewPage.locator('#owner-editor').count(),0);
   await reviewPage.close();
   pass('saved review PDF paints on the estimate tab with the no-frame policy and open link');
+
+  env.APEX_INVOICE_APPROVAL_ENABLED='true';
+  const editorPage=await context.newPage();
+  editorPage.on('pageerror',error=>errors.push(error));
+  const estimateUrl=origin+'/staff/booking?id='+fixture.snapshot.booking.id+'&tab=estimate';
+  const editorResponse=await editorPage.goto(estimateUrl);
+  assert.match(editorResponse.headers()['content-security-policy'],/connect-src [^;]*\/staff\/invoices\/edit/);
+  await editorPage.locator('#estimate #owner-editor #invoice-rows fieldset').first().waitFor();
+  assert.equal(await editorPage.locator('form[action="/staff/invoices/approve"]').count(),1);
+  await editorPage.getByRole('button',{name:'Add line',exact:true}).click();
+  const row=editorPage.locator('#invoice-rows fieldset').last();
+  await row.getByLabel('Description').fill('Synthetic inline save');
+  await row.getByLabel('Unit price (PKR)').fill('100');
+  assert.equal(await editorPage.getByRole('button',{name:'Approve',exact:true}).isVisible(),false);
+  assert.equal(await editorPage.getByRole('button',{name:'Save changes',exact:true}).count(),1);
+  await Promise.all([editorPage.waitForEvent('load'),editorPage.getByRole('button',{name:'Save changes',exact:true}).click()]);
+  assert.equal(fixture.revision,2);
+  assert.equal(fixture.snapshot.quote.totalPkr,7600);
+  assert.equal(editorPage.url(),estimateUrl);
+  env.APEX_INVOICE_OWNER_EMAIL='other@example.test';
+  const staffResponse=await editorPage.reload();
+  assert.equal(staffResponse.status(),200);
+  assert.doesNotMatch(staffResponse.headers()['content-security-policy'],/\/staff\/invoices\/edit/);
+  assert.equal(await editorPage.locator('#owner-editor').count(),0);
+  assert.equal(await editorPage.locator('form[action="/staff/invoices/approve"]').count(),0);
+  env.APEX_INVOICE_OWNER_EMAIL=owner;
+  env.APEX_INVOICE_WHATSAPP_ENABLED='true';
+  env.APEX_INVOICE_ISSUANCE_ENABLED='true';
+  fixture.snapshot.booking.synthetic=true;
+  await editorPage.reload();
+  await editorPage.getByText('SYNTHETIC · NOT PAYABLE · CUSTOMER DELIVERY BLOCKED',{exact:true}).waitFor();
+  assert.equal(await editorPage.getByRole('button',{name:'Approve',exact:true}).count(),1);
+  assert.equal(await editorPage.getByRole('button',{name:/Approve &|Send on WhatsApp/}).count(),0);
+  await editorPage.close();
+  assert.equal(errors.length,0);
+  pass('Estimate tab saves owner edits in place and hides owner controls for disabled and staff-only sessions');
 
   await context.close();console.log('PASS '+groups+' invoice browser groups; synthetic memory/provider fakes only');
 }finally{

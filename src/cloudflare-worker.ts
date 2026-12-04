@@ -2,6 +2,8 @@ import {legacyPublicRates} from './rate-card-legacy.ts';
 import {handleBusinessSettings,type BusinessSettingsDeps} from './staff-business-settings.ts';
 import {handleStaffStudio,type StudioDependencies} from './staff-studio.ts';
 import {approvalConfig} from './invoice-workflow-routes.ts';
+import {renderOwnerInvoiceEditorPanel,renderOwnerInvoiceLockedPanel} from './staff-invoice-approval.ts';
+import {loadInvoiceCorrection} from './invoice-correction.ts';
 import {readEffectiveRateCard} from './rate-card-store.ts';
 import {isIsoDate, type RateTerms} from './rate-card.ts';
 import {staffDetailHref,staffDetailNavigation} from './staff-console.ts';
@@ -41,25 +43,10 @@ import {resolveSharedGoogleMapsPin,type SharedPinResolution} from './shared-map-
 import {readPinForm,renderStaffPinChecker} from './staff-location.ts';
 import {readStaffBookingDetail,renderStaffBookingDetail,parseStaffBookingId,type StaffBookingDetail} from './staff-booking-detail.ts';
 
-// Places UI Kit search loads Google's Maps JavaScript API only when explicitly
-// switched on. The key is a referrer-restricted browser key, never a server key.
-function placesSearchKey(env:WorkerEnv):string|null{
-  const key=env.GOOGLE_MAPS_BROWSER_KEY?.trim();
-  return env.APEX_PLACES_SEARCH_ENABLED==='true'&&key&&/^[A-Za-z0-9_-]{20,80}$/.test(key)?key:null;
-}
-// Google's documented allowlist for the Maps JavaScript API, added to /book only
-// while search is on. Everything else stays as strict as the closed preview.
-function bookingCsp(env:WorkerEnv):string{
-  const g=!!placesSearchKey(env);
-  return "default-src 'none'; script-src 'self' https://challenges.cloudflare.com"+
-    (g?" 'unsafe-eval' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com blob:":"")+"; "+
-    "style-src 'self' 'unsafe-inline'"+(g?" https://fonts.googleapis.com":"")+"; font-src 'self'"+(g?" https://fonts.gstatic.com":"")+"; "+
-    "img-src 'self' data: blob:"+(g?" https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com":"")+"; "+
-    "connect-src 'self' https://tiles.openfreemap.org"+(g?" https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:":"")+"; "+
-    "worker-src 'self'"+(g?" blob:":"")+"; "+
-    "frame-src https://challenges.cloudflare.com"+(g?" https://*.google.com":"")+"; form-action 'self'; "+
-    "base-uri 'none'; frame-ancestors 'none'";
-}
+const BOOKING_CSP="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; "+
+  "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; "+
+  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'; "+
+  "frame-src https://challenges.cloudflare.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 export type WorkerEnv = {
   APEX_INVOICE_APPROVAL_ENABLED?:string;
@@ -84,10 +71,6 @@ export type WorkerEnv = {
   GEOAPIFY_API_KEY?:string;
   APEX_FIXED_ROUTE_VERIFICATION?:string;
   TURNSTILE_SITE_KEY?: string;
-  /** Address and landmark search on /book (Google Places UI Kit). Off unless both are set. */
-  APEX_PLACES_SEARCH_ENABLED?: string;
-  /** Browser key, restricted in Google Cloud to the booking origins and to Maps JavaScript API + Places UI Kit. */
-  GOOGLE_MAPS_BROWSER_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   ASSETS?: {fetch(request:Request):Promise<Response>};
   WHATSAPP_ALERTS_ENABLED?: string;
@@ -154,7 +137,7 @@ async function notifyOwnerOfNewBooking(env:WorkerEnv,input:IntakeRequest,saved:S
   if(staff.context?.waitUntil)staff.context.waitUntil(task);else await task;
 }
 
-function html(body: string,status=200,invoicePreviewOrigin?:string):Response {
+function html(body: string,status=200,invoicePreviewOrigin?:string,ownerInvoiceEditor=false):Response {
   return new Response(body, {status,headers:{
     'Content-Type':'text/html; charset=utf-8',
     'Cache-Control':'private, no-store',
@@ -162,7 +145,7 @@ function html(body: string,status=200,invoicePreviewOrigin?:string):Response {
     'X-Robots-Tag':'noindex, nofollow',
     'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
       +(invoicePreviewOrigin?'; connect-src '+invoicePreviewOrigin+'/staff/draft/saved.pdf '
-        +invoicePreviewOrigin+'/staff/invoices/pdf; worker-src '
+        +invoicePreviewOrigin+'/staff/invoices/pdf'+(ownerInvoiceEditor?' '+invoicePreviewOrigin+'/staff/invoices/edit':'')+'; worker-src '
         +invoicePreviewOrigin+'/site/vendor/pdfjs-6.5.438/pdf.worker.min.mjs':'')
   }});
 }
@@ -295,6 +278,7 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
     const showTools=env.APEX_RATE_CARDS_ENABLED==='true';
     let savedEstimate:SavedReview|null|undefined,currentRateVersion:number|undefined,estimatePane:string|undefined;
     let transportPane=transportResult?.markup;
+    let ownerInvoicePanel=false,ownerInvoiceEditor=false;
     let estimatePreview:NonNullable<StaffDraftReview['draft']>['quote']|undefined;
     if(env.APEX_STAFF_DRAFTS_ENABLED==='true'){
       const [estimate,rates]=await Promise.allSettled([
@@ -311,19 +295,31 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
           :isStaffOperationalOwner(email,env.APEX_INVOICE_OWNER_EMAIL,env.APEX_STAFF_OPERATIONAL_OWNER_EMAILS)?'owner':'owner-only';
         const invoice:EstimateInvoiceReadiness={access};
         if(access==='owner'){
-          invoice.paymentReady=!!maskedConfiguredPayment(approvalConfig(env));
-          if(savedEstimate&&!source.synthetic){
-            const approved=await (staff.invoiceWorkflow?.loadApprovedInvoice??loadApprovedInvoice)(databaseUrl,id).catch(()=>null);
+          const paymentSummary=maskedConfiguredPayment(approvalConfig(env));
+          invoice.paymentReady=!!paymentSummary;
+          if(savedEstimate){
+            const approved=await (staff.invoiceWorkflow?.loadApprovedInvoice??loadApprovedInvoice)(databaseUrl,id).catch(()=>undefined);
+            const gates={approvalEnabled:true,issuanceEnabled:env.APEX_INVOICE_ISSUANCE_ENABLED==='true',
+              sendEnabled:env.APEX_INVOICE_WHATSAPP_ENABLED==='true'};
             if(approved){
               invoice.approved={id:approved.id,status:approved.status,number:approved.snapshot.invoiceNumber,
                 quote:approved.snapshot.review.quote,packageChoice:approved.snapshot.review.packageChoice,issuedAt:approved.issuedAt};
+              const [delivery,correction]=await Promise.all([
+                approved.status==='issued'?(staff.invoiceWorkflow?.loadInvoiceDelivery??loadInvoiceDelivery)(databaseUrl,approved.id)
+                  .catch(()=>undefined):null,
+                (staff.invoiceWorkflow?.loadInvoiceCorrection??loadInvoiceCorrection)(databaseUrl,approved.id).catch(()=>undefined),
+              ]);
               if(approved.status==='issued'){
-                const delivery=await (staff.invoiceWorkflow?.loadInvoiceDelivery??loadInvoiceDelivery)(databaseUrl,approved.id)
-                  .catch(()=>undefined);
                 invoice.approved.delivery=delivery?.state??(delivery===null?'not-recorded':'unavailable');
                 invoice.approved.deliveryUpdatedAt=delivery?.updatedAt;
                 invoice.approved.providerAccepted=!!delivery?.providerMessageId;
               }
+              if(delivery!==undefined&&correction!==undefined){
+                invoice.ownerPanel=renderOwnerInvoiceLockedPanel({invoice:approved,delivery:delivery??undefined,
+                  correction:correction??undefined,...gates});
+              }
+            }else if(approved===null&&useSaved&&(source.status==='approved'||source.status==='completed')){
+              invoice.ownerPanel=renderOwnerInvoiceEditorPanel({saved:savedEstimate,paymentSummary:paymentSummary??undefined,...gates});
             }
           }
         }
@@ -344,6 +340,8 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
               issues:['Current rate card unavailable.'],previewOnly:true,canSend:false,canApprove:false};
           if(savedEstimate===null)estimatePreview=review.draft?.quote;
           estimatePane=renderStaffEstimatePane(review,{saved:savedEstimate,currentVersion:currentRateVersion,useSaved,lane,invoice});
+          ownerInvoicePanel=!!invoice.ownerPanel;
+          ownerInvoiceEditor=ownerInvoicePanel&&!invoice.approved;
           if(!transportPane&&source.transportRequested===true&&rates.status==='fulfilled'&&estimate.status==='fulfilled'){
             transportPane=renderStaffTransportFormPane(source,review.packageChoice,savedEstimate?.revision??0,
               readFixedRouteVerification(env.APEX_FIXED_ROUTE_VERIFICATION),{formAction:staffTabUrl(id,'transport',lane)});
@@ -351,8 +349,8 @@ async function staffBookingPage(url:URL,databaseUrl:string,env:WorkerEnv,staff:S
         }catch{/* Older booking data must remain visible even when it cannot be priced. */}
       }
     }
-    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,estimatePreview,currentRateVersion,estimatePane,transportPane}),
-      transportResult?.status??200,estimatePane?url.origin:undefined);
+    return html(renderStaffBookingDetail(detail,navigation,{email,showTools,savedEstimate,estimatePreview,currentRateVersion,estimatePane,transportPane,ownerInvoicePanel}),
+      transportResult?.status??200,estimatePane?url.origin:undefined,ownerInvoiceEditor);
   }catch{return json({error:'Internal server error'},500);}
 }
 
@@ -431,7 +429,7 @@ export async function handleWorkerRequest(
       const headers=new Headers(response.headers);
       headers.set('X-Content-Type-Options','nosniff');
       headers.set('X-Robots-Tag','noindex, nofollow');
-      headers.set('Content-Security-Policy',bookingCsp(env));
+      headers.set('Content-Security-Policy',BOOKING_CSP);
       return new Response(response.body,{status:response.status,headers});
     }catch{return json({error:'Booking page unavailable'},503);}
   }
@@ -452,18 +450,16 @@ export async function handleWorkerRequest(
       raw=(body as {link:string}).link.trim();
       if(raw.length<3||raw.length>2048)throw new Error();
     }catch{return json({error:'Paste a Google Maps link or latitude, longitude coordinates.',code:'INVALID_LINK'},400);}
-    const resolved=staff.resolvePin?await staff.resolvePin(raw):await resolveSharedGoogleMapsPin(raw,{allowMapStart:true});
+    const resolved=staff.resolvePin?await staff.resolvePin(raw):await resolveSharedGoogleMapsPin(raw,{droppedPinOnly:true});
     if(!resolved.ok){
       if(resolved.reason==='REDIRECT_UNAVAILABLE')
-        return json({error:'This Maps short link could not be opened. Copy the exact latitude, longitude of your gate from Google Maps and paste it here instead.',code:'LINK_UNAVAILABLE'},422);
+        return json({error:'This Maps short link could not be opened. Copy the exact latitude, longitude of your pin from Google Maps and paste it here instead.',code:'LINK_UNAVAILABLE'},422);
       if(resolved.reason==='UNSUPPORTED_LINK')
         return json({error:'Use a Google Maps location link or latitude, longitude coordinates.',code:'UNSUPPORTED_LINK'},422);
-      return json({error:'This Maps link does not expose an exact pin. Long-press your gate in Google Maps, then paste its latitude, longitude here. We will not guess from the map centre.',code:'NOT_EXACT_PIN'},422);
+      return json({error:'This Maps link does not expose an exact pin. Drop a pin in Google Maps or paste its latitude and longitude.',code:'NOT_EXACT_PIN'},422);
     }
-    const location='start' in resolved?resolved.start:resolved.pin;
-    if(!isTransportServiceLocation(location.lat,location.lon))
+    if(!isTransportServiceLocation(resolved.pin.lat,resolved.pin.lon))
       return json({error:'Pickup and drop-off are available only within Islamabad and Rawalpindi',code:'OUT_OF_SERVICE_AREA'},422);
-    if('start' in resolved)return json({mapStart:{latitude:location.lat,longitude:location.lon}});
     return json({latitude:resolved.pin.lat,longitude:resolved.pin.lon,
       mapsUrl:'https://www.google.com/maps/search/?api=1&query='+
         encodeURIComponent(resolved.pin.lat+','+resolved.pin.lon)});
@@ -498,9 +494,7 @@ export async function handleWorkerRequest(
     if(request.method!=='GET')return json({error:'Method not allowed'},405,{Allow:'GET'});
     const enabled=env.APEX_PUBLIC_BOOKING_ENABLED==='true' && !!env.DATABASE_URL &&
       !!env.TURNSTILE_SITE_KEY && !!env.TURNSTILE_SECRET_KEY;
-    const placesKey=placesSearchKey(env);
-    const places=placesKey?{places:{key:placesKey}}:{};
-    return json(enabled?{enabled:true,siteKey:env.TURNSTILE_SITE_KEY,...places}:{enabled:false,...places});
+    return json(enabled?{enabled:true,siteKey:env.TURNSTILE_SITE_KEY}:{enabled:false});
   }
   if(path==='/api/book'){
     if(request.method!=='POST')return json({error:'Method not allowed'},405,{Allow:'POST'});

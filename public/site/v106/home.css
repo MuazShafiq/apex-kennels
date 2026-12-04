@@ -74,15 +74,6 @@ html{scrollbar-width:thin;scrollbar-color:#6A5D62 #0E0809}
 .site .stage .plate{position:absolute;inset:0;width:100%;height:100%}
 .site .grain-p{display:none;position:absolute;z-index:2;left:0;right:0;bottom:0;height:58%;background:url(/site/v106/raven-grain-corner.webp) 100% 100%/100% auto no-repeat;mix-blend-mode:screen;opacity:.64;pointer-events:none}
 .site .stage::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#070708 0%,rgba(7,7,8,.6) 7%,rgba(7,7,8,0) 18%);pointer-events:none}
-.site .dl{position:absolute;left:48.6111%;top:4.1667%;width:51.3889%;height:95.8333%;background:0 0/100% 100% no-repeat;mix-blend-mode:screen;pointer-events:none;will-change:opacity}
-.site .dl-key{background-image:url(/site/v106/shepherd-key.webp);opacity:var(--la,0);
- -webkit-mask-image:radial-gradient(circle var(--lr,150px) at var(--mx,-600px) var(--my,-600px),#000 0,rgba(0,0,0,.86) 16%,rgba(0,0,0,.5) 40%,rgba(0,0,0,.18) 66%,rgba(0,0,0,.05) 86%,transparent 100%),radial-gradient(circle var(--lr2,390px) at var(--mx,-600px) var(--my,-600px),rgba(0,0,0,.26) 0,rgba(0,0,0,.12) 45%,transparent 100%);
- mask-image:radial-gradient(circle var(--lr,150px) at var(--mx,-600px) var(--my,-600px),#000 0,rgba(0,0,0,.86) 16%,rgba(0,0,0,.5) 40%,rgba(0,0,0,.18) 66%,rgba(0,0,0,.05) 86%,transparent 100%),radial-gradient(circle var(--lr2,390px) at var(--mx,-600px) var(--my,-600px),rgba(0,0,0,.26) 0,rgba(0,0,0,.12) 45%,transparent 100%)}
-.site .dl-rim{background-image:url(/site/v106/shepherd-rim.webp);opacity:var(--lrim,0);
- -webkit-mask-image:radial-gradient(circle var(--rr,300px) at var(--rx,-600px) var(--ry,-600px),#000 0,rgba(0,0,0,.62) 34%,rgba(0,0,0,.22) 66%,transparent 100%);
- mask-image:radial-gradient(circle var(--rr,300px) at var(--rx,-600px) var(--ry,-600px),#000 0,rgba(0,0,0,.62) 34%,rgba(0,0,0,.22) 66%,transparent 100%)}
-.site .dl-eye{background-image:url(/site/v106/shepherd-eye.webp);opacity:var(--le,0)}
-@media (hover:none){.site .dl{display:none}}
 .site .plate-p{display:none;position:absolute;z-index:0;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
 .site .scrim{position:absolute;z-index:1;inset:0;pointer-events:none;background:radial-gradient(70% 60% at 0% 100%,rgba(7,7,8,.72),rgba(7,7,8,0) 70%)}
 .site .hero-low{position:absolute;z-index:3;left:var(--gx);right:var(--gx);bottom:0;display:flex;flex-direction:column;gap:clamp(34px,7.5cqh,92px)}
@@ -622,4 +613,14 @@ html.menu-open {
 .site [hidden] {
   display: none !important;
 }
-.site .rate-status{padding:12px 0;line-height:1.5}
+/* Rates without a server card (still loading, or unavailable): the price slots use body type, never display type,
+   and the "per day" suffix is dropped. Prices themselves only ever come from /api/rate-card/current. */
+.site .rate-status{padding:12px 0;font-size:16px;line-height:1.5;color:#2A2226}
+.site .rate-status:empty{position:absolute;padding:0}
+.site .rate-status a{font-weight:650;color:var(--raven);border-bottom:1px solid rgba(253,110,110,.7)}
+.site:not([data-rates="priced"]) .rate .amt{white-space:normal}
+.site:not([data-rates="priced"]) .rate .amt b,.site:not([data-rates="priced"]) .facts dd{font-size:16px;font-weight:650;letter-spacing:0;line-height:1.4}
+.site:not([data-rates="priced"]) .rate .amt b{color:#41373B}
+.site:not([data-rates="priced"]) .facts dd{color:#C9D9E1}
+.site:not([data-rates="priced"]) p.amt>span{display:none}
+.site:not([data-rates="priced"]) :is(.rate,.facts) .vh{display:none}

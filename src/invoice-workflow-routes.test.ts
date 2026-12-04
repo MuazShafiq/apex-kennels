@@ -121,7 +121,7 @@ test('one confirmed approval runs issue and dispatch; interrupted approved inten
   assert.equal((await invoiceStaffRoute(req('issue',{}),{...allEnabled,APEX_INVOICE_WHATSAPP_ENABLED:'false'},owner,deps)).status,503);
   assert.deepEqual(calls,[]);
   const html=renderInvoiceApprovalPage({invoice:approved,approvalEnabled:true,issuanceEnabled:true,sendEnabled:false});
-  assert.doesNotMatch(html,/Issue &amp; send invoice/);assert.match(html,/delivery intent is saved/);
+  assert.doesNotMatch(html,/action="\/staff\/invoices\/issue"/);assert.match(html,/<button type="button" disabled>Issue &amp; send invoice/);assert.match(html,/delivery intent is saved/);
 });
 
 test('owner page escapes content, shows frozen evidence, and exposes only safe recovery actions',()=>{
@@ -137,7 +137,7 @@ test('owner page escapes content, shows frozen evidence, and exposes only safe r
   assert.doesNotMatch(renderInvoiceApprovalPage(status('failed',null,3)),/Retry failed delivery/);
   assert.doesNotMatch(renderInvoiceApprovalPage(status('delivered')),/Send on WhatsApp|Retry failed delivery|Save reconciliation/);
   delete base.invoice.snapshot.consent;
-  assert.match(renderInvoiceApprovalPage(base),/No invoice PDF WhatsApp consent/);
+  assert.match(renderInvoiceApprovalPage(base),/No WhatsApp agreement is recorded for this invoice/);
   assert.doesNotMatch(renderInvoiceApprovalPage(base),/Send on WhatsApp/);
 });
 
@@ -159,6 +159,6 @@ test('recorded corrections remain visible alongside immutable PDF and remove iss
  const issued={...invoice(),status:'issued' as const};
  const correction={kind:'replace' as const,reason:'Synthetic correction',replacementNumber:'0102',replacementReference:'manual synthetic ledger reference',actor:owner,createdAt:new Date().toISOString()};
  const html=renderInvoiceApprovalPage({invoice:issued,correction,delivery:{state:'queued',attempts:0,updatedAt:new Date().toISOString(),providerMessageId:null,errorKind:null},approvalEnabled:true,issuanceEnabled:true,sendEnabled:true});
- assert.match(html,/Recorded correction/);assert.match(html,/external replacement record/);assert.match(html,/Download issued PDF/);
+ assert.match(html,/Recorded correction/);assert.match(html,/Manual Canva replacement 0102/);assert.match(html,/Download issued PDF/);
  assert.doesNotMatch(html,/action="\/staff\/invoices\/(send|retry|issue|correct)"/);
 });

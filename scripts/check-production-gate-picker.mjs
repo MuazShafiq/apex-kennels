@@ -8,21 +8,18 @@ if(page.status!==200)throw new Error('Booking preview unavailable');
 const html=await page.text();
 for(const marker of ['id="maps-link"','id="locate"','id="same-dropoff"','id="transport-none"','id="gate-picker"','id="choose-map"','id="map-confirm"'])
   if(!html.includes(marker))throw new Error('Missing gate-picker control: '+marker);
-// The new kit can ship inert containers while its independent gate stays closed.
+// Verify the booking response and CSP do not expose the retired Places SDK.
 const configResponse=await request('/api/book/config');
 if(configResponse.status!==200)throw new Error('Booking config unavailable');
 if(Object.hasOwn(await configResponse.json(),'places'))throw new Error('Places search is enabled during the closed-state check');
 const policy=page.headers.get('content-security-policy')??'';
 if(!policy||/script-src[^;]*(?:googleapis\.com|'unsafe-eval')/i.test(policy))
   throw new Error('Closed booking preview permits Google Maps scripts');
-for(const id of ['place-search','dropoff-place-search']){
-  const tag=html.match(new RegExp('<[^>]*\\bid="'+id+'"[^>]*>','i'))?.[0];
-  if(tag&&!/\bhidden(?:[\s=>])/i.test(tag))throw new Error('Places search container starts visible: '+id);
-}
+if(/\bid="(?:dropoff-)?place-search"/i.test(html))throw new Error('Retired Places search controls are present');
 const app=await request('/book/app.js');
 if(app.status!==200)throw new Error('Gate-picker script unavailable');
 const js=await app.text();
-if(!js.includes('maplibre')||!js.includes('tiles.openfreemap.org')||js.includes('/api/book/search'))
+if(!js.includes('maplibre')||!js.includes('tiles.openfreemap.org')||js.includes('/api/book/search')||js.includes('gmp-basic-place-autocomplete'))
   throw new Error('Expected free map picker and retired-search removal');
 const assets=[...new Set(js.match(/\/book\/vendor\/maplibre[-a-z0-9.]+\.(?:js|css)/g)||[])];
 if(assets.length!==3)throw new Error('Expected one pinned local MapLibre library, worker and stylesheet');
@@ -38,6 +35,7 @@ for(const path of assets){
 for(const [origin,link,status,code] of [
   [base.origin,'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08',200,null],
   [base.origin,'https://www.google.com/maps/@33.7,73.08,14z',422,'NOT_EXACT_PIN'],
+  [base.origin,'https://www.google.com/maps/place/Public+Landmark/data=!3d33.7!4d73.08',422,'NOT_EXACT_PIN'],
   [base.origin,'https://www.google.com/maps/search/?api=1&query=31.5%2C74.3',422,'OUT_OF_SERVICE_AREA'],
   ['https://invalid.example','33.7,73.08',403,null]
 ]){
@@ -49,4 +47,4 @@ for(const [origin,link,status,code] of [
 }
 const retired=await request('/api/book/search',{method:'POST',headers:{'Content-Type':'application/json',Origin:base.origin},body:'{"query":"synthetic-retired-check"}'});
 if(retired.status!==404)throw new Error('Retired customer search is still available');
-console.log('PASS gate-picker controls/script, closed Places and CSP, exact pin, ambiguous/outside/cross-origin rejection and retired search; no provider calls or writes');
+console.log('PASS gate-picker controls/script, retired Places SDK and restricted CSP, exact pin, ambiguous/outside/cross-origin rejection and retired search; no provider calls or writes');

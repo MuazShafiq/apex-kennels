@@ -24,27 +24,6 @@
 .bk .card.cam>b,.bk .card.cam>.pr,.bk .card.cam>small{position:relative;z-index:1}
 .bk .card.cam .ck{z-index:1}
 
-.bk .cand{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;margin-top:16px;padding:14px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(18,7,9,.14)}
-.bk .cand.ok{box-shadow:inset 0 0 0 2px var(--raven)}
-@container bk (max-width:520px){.bk .cand{grid-template-columns:minmax(0,1fr)}}
-.bk .mini{position:relative;height:100px;border-radius:10px;overflow:hidden;background:#E7ECEE}
-.bk .mini svg{position:absolute;inset:0;width:100%;height:100%}
-.bk .cand .src{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink2)}
-.bk .cand .co{margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;letter-spacing:.02em}
-.bk .cand .chk-t{margin-top:6px;font-size:14px;line-height:1.45;color:var(--ink2)}
-.bk .cand .acts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px}
-.bk .tl{display:inline-flex;align-items:center;gap:6px;min-height:40px;font-size:14px;font-weight:700;border-bottom:1px solid rgba(253,110,110,.8);border-radius:2px}
-.bk .tl:hover{border-bottom-color:var(--raven)}
-.bk .okb{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:800;color:#1E6B3A}
-.bk .gate-card-copy{min-width:0}
-.bk .gate [data-gate-methods][hidden],.bk .gate [data-confirmed-note][hidden]{display:none}
-.bk .cand .co{overflow-wrap:anywhere}
-.bk .gate .methods .m-map[hidden]{display:none}
-
-.bk .cand .m-map.tl{min-width:0;width:auto;padding:0;background:none;box-shadow:none;color:inherit;border-radius:2px;font-size:14px;font-weight:700}
-.bk .cand .m-map.tl .ico{display:none}
-.bk .cand.ok .gate-card-copy .chk-t{margin-bottom:0}
-
 /* Suite plaque: frosted powder acrylic, glassy edge, screws, coral silk (Image 1, exact) */
 .bk .receipt-approved .pq-tilt{perspective:1100px}
 .bk .receipt-approved .pq{position:relative;width:560px;padding:30px 38px 26px;border-radius:22px;overflow:hidden;color:#120709;transform:rotateX(var(--tx,0deg)) rotateY(var(--ty,0deg));transition:transform .5s cubic-bezier(.2,.8,.2,1);

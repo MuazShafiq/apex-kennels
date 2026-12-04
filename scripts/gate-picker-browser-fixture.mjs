@@ -8,18 +8,20 @@ export async function waitForBrowser(page,predicate,timeout=10000){
   throw Error('Browser state timed out: '+String(predicate));
 }
 
-export async function revealPinFallback(page,prefix=''){
-  await page.locator('#'+prefix+'maps-link').evaluate(input=>{
-    for(let parent=input.parentElement;parent;parent=parent.parentElement)
-      if(parent.tagName==='DETAILS')parent.open=true;
-  });
+export async function revealPinInput(page,prefix=''){
+  const toggle=page.locator('[aria-controls="'+prefix+'maps-link-row"]');
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
 }
 
 export async function confirmExactPin(page,value,prefix=''){
-  await revealPinFallback(page,prefix);
+  await revealPinInput(page,prefix);
   await pastePin(page.locator('#'+prefix+'maps-link'),value);
-  await page.locator('#'+prefix+'confirm-gate').click();
-  await page.locator('#'+prefix+'selected-location-link').waitFor({state:'visible'});
+  const inlineConfirm=page.locator('#'+prefix+'confirm-gate:visible');
+  const mapConfirm=page.locator('#map-confirm:enabled:visible');
+  await inlineConfirm.or(mapConfirm).waitFor({state:'visible'});
+  if(await inlineConfirm.isVisible())await inlineConfirm.click();
+  else await mapConfirm.click();
+  await page.locator('#'+prefix+'gate-card.ok').waitFor({state:'visible'});
 }
 
 export async function pastePin(input,value){

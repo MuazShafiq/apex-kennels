@@ -11,7 +11,7 @@ import {renderStaffDraftReview,prepareStaffDraftReview} from '../src/staff-invoi
 import {renderStaffPinChecker} from '../src/staff-location.ts';
 import {renderInvoiceApprovalPage} from '../src/staff-invoice-approval.ts';
 import {makeReviewSnapshot} from '../src/staff-saved-review.ts';
-import {confirmExactPin,pastePin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact} from './gate-picker-browser-fixture.mjs';
+import {confirmExactPin,revealPinInput,pastePin,stubMapLibrary,moveSyntheticMap,waitForBrowser,fillBookingThroughDog,fillBookingCareAndContact} from './gate-picker-browser-fixture.mjs';
 
 const demoSource={
   bookingId:'a2026111-0e00-4c11-8a00-000000000033',
@@ -92,10 +92,9 @@ const server=createServer(async(req,res)=>{
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
     const payload=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if(payload.link==='https://maps.app.goo.gl/ambiguous'){
+    if(payload.link.startsWith('https://www.google.com/maps/place/')){
       res.writeHead(422,{'content-type':'application/json'});
-      res.end(JSON.stringify({code:'NOT_EXACT_PIN',
-        error:'This Maps link does not expose an exact pin. Long-press your gate in Google Maps, then paste its latitude, longitude here.'}));
+      res.end(JSON.stringify({code:'NOT_EXACT_PIN',error:'That link has no exact pin.'}));
       return;
     }
     const pair=/^(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)$/.exec(payload.link);
@@ -351,34 +350,42 @@ try{
   await page.locator('#map-confirm').focus();
   await page.locator('#map-confirm').press('Enter');
   await page.locator('#gate-picker').waitFor({state:'hidden'});
-  await page.locator('#selected-location-link').waitFor({state:'visible'});
-  const changeGate=page.locator('#change-gate');
-  assert(await changeGate.evaluate(el=>el===document.activeElement),name+' confirmation does not focus the available Change action');
-  assert(await page.locator('#choose-map').isHidden(),name+' confirmed gate still shows the map adjustment control');
-  await changeGate.click();
-  assert(await page.locator('#google-gate li:visible').count()===4,name+' Google Maps instructions missing');
+  const card=page.locator('#gate-card.ok');
+  await card.waitFor({state:'visible'});
+  assert(await card.evaluate(el=>el===document.activeElement),name+' confirmation does not focus the card');
+  assert(await page.locator('#choose-map').isHidden(),name+' confirmed location still shows initial options');
+  assert(await page.locator('#adjust-pin').isVisible(),name+' confirmed location lacks Adjust pin');
+  const change=page.locator('#change-gate');
+  await change.click();
+  const alternatives=page.locator('#pickup-location .alt');
+  assert(await alternatives.count()===3,name+' should have three alternatives to Choose on map');
+  for(const alternative of await alternatives.all()){
+    const bounds=await alternative.boundingBox();
+    assert(bounds&&bounds.height>=44&&bounds.width>=44,name+' location option has an undersized touch target');
+  }
   await page.locator('#choose-map').click();
   await page.locator('#map-close').click();
   assert(await page.locator('#choose-map').evaluate(el=>el===document.activeElement),name+' cancelled map does not restore launcher focus');
-  const openMaps=page.locator('#open-google-maps');
-  assert((await openMaps.boundingBox()).height>=44,name+' Google Maps link has an undersized touch target');
+  const openMaps=page.locator('#pickup-location').getByRole('link',{name:/Open Google Maps/});
+  assert(await openMaps.getAttribute('target')==='_blank',name+' Google Maps link should open a new tab');
+  await revealPinInput(page);
   assert(await page.locator('#maps-link').evaluate(input=>getComputedStyle(input).fontSize)==='16px',
     name+' paste field is too small for mobile focus');
   assert((await page.locator('#maps-link').boundingBox()).height>=44,name+' Maps field has an undersized touch target');
-  await page.locator('#google-gate').screenshot({path:'mobile-'+name+'-google-gate.png'});
+  await page.locator('#pickup-location').screenshot({path:'mobile-'+name+'-location-options.png'});
   await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/search/?api=1&query=33.7%2C73.08');
-  await page.locator('#confirm-gate').click();
-  assert(await page.locator('#selected-location-link').isVisible(),name+' pickup pin not visible');
-  await page.locator('#change-gate').click();
-  await pastePin(page.locator('#maps-link'),'https://maps.app.goo.gl/ambiguous');
-  await page.waitForFunction(()=>document.querySelector('#coordinate-status')?.textContent.includes('latitude, longitude'));
-  assert((await page.locator('#coordinate-status').innerText()).includes('latitude, longitude'),
-    name+' ambiguous short link lacks coordinates fallback');
-  assert(!(await page.locator('#selected-location-link').isVisible()),
-    name+' ambiguous short link retained stale pin');
-  await confirmExactPin(page,'33.700000, 73.080000');
-  assert(await page.locator('#selected-location-link').isVisible(),
-    name+' confirmed pickup coordinates missing');
+  await page.locator('#map-confirm:enabled').click();
+  assert(await card.isVisible(),name+' confirmed pickup pin is missing');
+  await change.click();
+  await revealPinInput(page);
+  await pastePin(page.locator('#maps-link'),'https://www.google.com/maps/place/Unnamed/@33.7,73.08,17z');
+  const refusal=page.locator('#coordinate-status').filter({hasText:'That link has no exact pin.'});
+  await refusal.waitFor();
+  assert(await page.locator('#pickup-location [data-keep]').isVisible(),name+' invalid link did not retain the current location');
+  assert(await page.locator('#gate-state').innerText()==='Confirmed',name+' invalid replacement changed confirmation status');
+  await page.locator('#pickup-location [data-keep-btn]').click();
+  assert(await card.isVisible(),name+' Cancel did not restore the confirmed pickup');
+  assert(/33\.70000, 73\.08000/.test(await page.locator('#gate-coordinates').innerText()),name+' confirmed coordinates changed');
 
   await page.locator('#transport-dropoff').check();
   assert(await page.locator('#same-dropoff').isChecked(),
@@ -389,9 +396,9 @@ try{
   assert(await page.locator('#dropoff-location').isVisible(),
     name+' different drop-off must reveal second location');
   await confirmExactPin(page,'33.580000, 73.020000','dropoff-');
-  assert(await page.locator('#dropoff-selected-location-link').isVisible(),
+  assert(await page.locator('#dropoff-gate-card.ok').isVisible(),
     name+' different drop-off coordinates not accepted');
-  assert(await page.locator('#selected-location-link').isVisible(),
+  assert(await page.locator('#gate-card.ok').isVisible(),
     name+' second location overwrote pickup');
   const expanded=await page.evaluate(()=>({
     width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth

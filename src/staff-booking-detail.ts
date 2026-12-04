@@ -1,3 +1,4 @@
+import {ownerInvoicePanelStyles} from './staff-invoice-approval.ts';
 import type {SavedReview} from './staff-saved-review.ts';
 import {renderStaffNav,staffNavAssets} from './staff-navigation.ts';
 import type {staffDetailNavigation} from './staff-console.ts';
@@ -434,7 +435,7 @@ dd{margin:0;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /** Staff-only HTML. All customer-controlled content is HTML-escaped; no data leaves the server. */
 export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:ReturnType<typeof staffDetailNavigation>,chrome?:{
-  email:string;showTools:boolean;savedEstimate?:SavedReview|null;estimatePreview?:Quote;currentRateVersion?:number;transportPane?:string;estimatePane?:string;
+  email:string;showTools:boolean;savedEstimate?:SavedReview|null;estimatePreview?:Quote;currentRateVersion?:number;transportPane?:string;estimatePane?:string;ownerInvoicePanel?:boolean;
 }):string {
   const petText=b.pets.length
     ? b.pets.map(p=>esc(p.name)+(p.breed?' ('+esc(p.breed)+')':'')).join(', ')
@@ -520,7 +521,7 @@ export function renderStaffBookingDetail(b:StaffBookingDetail,navigation?:Return
    +'<meta name="viewport" content="width=device-width,initial-scale=1">'
    +'<meta name="robots" content="noindex,nofollow"><title>Apex | Booking details</title>'
    +(chrome?staffNavAssets:'')+'<style>'+APEX_STAFF_THEME_CSS+detailStyles
-   +(chrome?.transportPane?staffTransportPaneCss:'')+(chrome?.estimatePane?staffEstimateStyles:'')+'</style></head><body>'
+   +(chrome?.transportPane?staffTransportPaneCss:'')+(chrome?.estimatePane?staffEstimateStyles:'')+(chrome?.ownerInvoicePanel?ownerInvoicePanelStyles:'')+'</style></head><body>'
    +(chrome?renderStaffNav('run',chrome.showTools,chrome.email):'')+'<main class="wrap">'+(chrome?'':APEX_STAFF_BRAND)
    +'<nav class="detail-nav" aria-label="Run sheet navigation"><div class="detail-crumb">'
    +'<a href="'+esc(navigation?.back??('/staff?stay='+bookingHref+'&focus=stay#selected-stay'))+'">← Run sheet</a>'

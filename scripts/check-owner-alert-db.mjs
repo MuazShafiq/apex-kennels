@@ -128,12 +128,24 @@ try{
   await db.query("UPDATE public.owner_alert_outbox SET updated_at=now()-interval '25 hours' WHERE booking_id=$1",[wrong.bookingId]);
   await sweepOwnerAlerts(dbUrl,config,provider().fetcher,factory);
   assert.equal((await state(wrong.bookingId)).errorKind,'status_overdue');
-  assert((await listOwnerAlerts(dbUrl,factory)).some(a=>a.bookingId===wrong.bookingId));
+  assert((await listOwnerAlerts(dbUrl,factory)).rows.some(a=>a.bookingId===wrong.bookingId));
   await assert.rejects(()=>db.query("UPDATE public.owner_alert_outbox SET recipient='923111111111' WHERE booking_id=$1",[wrong.bookingId]));
   await assert.rejects(()=>db.query('DELETE FROM public.owner_alert_outbox WHERE booking_id=$1',[wrong.bookingId]));
   assert.equal((await db.query("SELECT count(*)::int AS n FROM pg_class WHERE relname IN ('owner_alert_outbox','owner_alert_events','owner_alert_audit') AND relrowsecurity")).rows[0].n,3);
-  const all=await listOwnerAlerts(dbUrl,factory);const next=await listOwnerAlerts(dbUrl,factory,1);assert.equal(next[0].bookingId,all[1].bookingId);
-  pass('overdue delivery visible; evidence immutable; paged unresolved-first tracking; RLS');
+  const all=await listOwnerAlerts(dbUrl,factory);
+  const next=await listOwnerAlerts(dbUrl,factory,1);
+  const open=await listOwnerAlerts(dbUrl,factory,0,'open');
+  const delivered=await listOwnerAlerts(dbUrl,factory,0,'delivered');
+  assert.equal(next.rows[0].bookingId,all.rows[1].bookingId);
+  assert(open.rows.every(row=>row.state!=='delivered'));
+  assert(delivered.rows.some(row=>row.bookingId===terminal.bookingId));
+  assert(delivered.rows.every(row=>row.state==='delivered'));
+  assert.equal(open.rows.length+delivered.rows.length,all.rows.length);
+  assert.equal(delivered.attentionCount,open.attentionCount);
+  assert(open.attentionCount>0);
+  assert.deepEqual(all.rows.find(row=>row.bookingId===wrong.bookingId).dogNames,['Example Fixture Dog']);
+  assert.deepEqual((await state(wrong.bookingId)).dogNames,['Example Fixture Dog']);
+  pass('overdue delivery visible; evidence immutable; paged and filtered private tracking; RLS');
   // Force outbox persistence failure and prove no partially saved booking escaped.
   const rollback=input();const before=(await db.query('SELECT count(*)::int AS n FROM public.booking_requests')).rows[0].n;
   await assert.rejects(()=>saveBooking(pool,rollback,{...intent,senderId:null}));
